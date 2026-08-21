@@ -1,0 +1,58 @@
+!<thin>
+//                                              840       `
+stmicro/stmmac/stmmac_main.o/
+stmicro/stmmac/stmmac_ethtool.o/
+stmicro/stmmac/stmmac_mdio.o/
+stmicro/stmmac/ring_mode.o/
+stmicro/stmmac/chain_mode.o/
+stmicro/stmmac/dwmac_lib.o/
+stmicro/stmmac/dwmac1000_core.o/
+stmicro/stmmac/dwmac1000_dma.o/
+stmicro/stmmac/dwmac100_core.o/
+stmicro/stmmac/dwmac100_dma.o/
+stmicro/stmmac/enh_desc.o/
+stmicro/stmmac/norm_desc.o/
+stmicro/stmmac/mmc_core.o/
+stmicro/stmmac/stmmac_hwtstamp.o/
+stmicro/stmmac/stmmac_ptp.o/
+stmicro/stmmac/dwmac4_descs.o/
+stmicro/stmmac/dwmac4_dma.o/
+stmicro/stmmac/dwmac4_lib.o/
+stmicro/stmmac/dwmac4_core.o/
+stmicro/stmmac/dwmac5.o/
+stmicro/stmmac/hwif.o/
+stmicro/stmmac/stmmac_tc.o/
+stmicro/stmmac/dwxgmac2_core.o/
+stmicro/stmmac/dwxgmac2_dma.o/
+stmicro/stmmac/dwxgmac2_descs.o/
+stmicro/stmmac/stmmac_xdp.o/
+stmicro/stmmac/stmmac_selftests.o/
+stmicro/stmmac/stmmac_platform.o/
+/0              0           0     0     644     511288    `
+/30             0           0     0     644     72264     `
+/63             0           0     0     644     68560     `
+/93             0           0     0     644     27224     `
+/121            0           0     0     644     27680     `
+/150            0           0     0     644     42032     `
+/178            0           0     0     644     59840     `
+/211            0           0     0     644     33512     `
+/243            0           0     0     644     36320     `
+/275            0           0     0     644     27800     `
+/306            0           0     0     644     32896     `
+/333            0           0     0     644     29368     `
+/361            0           0     0     644     77640     `
+/388            0           0     0     644     40712     `
+/422            0           0     0     644     36824     `
+/451            0           0     0     644     33432     `
+/482            0           0     0     644     61448     `
+/511            0           0     0     644     36216     `
+/540            0           0     0     644     128448    `
+/570            0           0     0     644     81176     `
+/595            0           0     0     644     43568     `
+/618            0           0     0     644     71136     `
+/646            0           0     0     644     163352    `
+/678            0           0     0     644     73248     `
+/709            0           0     0     644     28496     `
+/742            0           0     0     644     16048     `
+/771            0           0     0     644     139840    `
+/806            0           0     0     644     69616     `

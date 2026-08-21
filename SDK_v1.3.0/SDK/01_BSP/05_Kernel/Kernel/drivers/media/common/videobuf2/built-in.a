@@ -1,0 +1,17 @@
+!<thin>
+//                                              138       `
+videobuf2-core.o/
+frame_vector.o/
+videobuf2-dma-contig.o/
+videobuf2-dma-sg.o/
+videobuf2-memops.o/
+videobuf2-v4l2.o/
+videobuf2-vmalloc.o/
+
+/0              0           0     0     644     200496    `
+/18             0           0     0     644     37928     `
+/34             0           0     0     644     75672     `
+/58             0           0     0     644     71864     `
+/78             0           0     0     644     34176     `
+/98             0           0     0     644     119896    `
+/116            0           0     0     644     58880     `

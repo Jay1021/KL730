@@ -1,0 +1,17 @@
+!<thin>
+//                                              110       `
+auth_gss.o/
+gss_generic_token.o/
+gss_mech_switch.o/
+svcauth_gss.o/
+gss_rpc_upcall.o/
+gss_rpc_xdr.o/
+trace.o/
+
+/0              0           0     0     644     254104    `
+/12             0           0     0     644     46416     `
+/33             0           0     0     644     45720     `
+/52             0           0     0     644     170840    `
+/67             0           0     0     644     45152     `
+/85             0           0     0     644     48080     `
+/100            0           0     0     644     4056      `

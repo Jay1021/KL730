@@ -1,0 +1,6889 @@
+--- a/arch/arm/dts/leipzig.dts
++++ b/arch/arm/dts/leipzig.dts
+@@ -0,0 +1,135 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Copyright (C) 2021 VATICS Inc.
++ */
++
++/dts-v1/;
++#include "leipzig.dtsi"
++#include "leipzig-pinctrl.dtsi"
++
++/ {
++	model = "leipzig";
++	compatible = "leipzig";
++
++};
++
++&custom_config {
++	u-boot,mmc-env-offset = <0x2200000>; /* 34MB, sector 69632 */
++	/* PWR_LED: VI_0_I_D[0] / GPIO_2_IO_D[15] */
++	pwr-led-gpios = <&gpio2 15 GPIO_ACTIVE_HIGH>;
++};
++
++&gpio0 {
++	status = "okay";
++};
++
++&gpio1 {
++	status = "okay";
++};
++
++&gpio2 {
++	status = "okay";
++};
++
++/* usb 3.0 */
++&usb3_phy {
++	status = "okay";
++};
++
++&usbdrd3_0 {
++	status = "okay";
++};
++
++&usbdrd_dwc3_0 {
++	status = "okay";
++	dr_mode = "peripheral";
++};
++
++/* usb 2.0 only */
++&usb2_phy {
++	status = "okay";
++};
++
++&usbdrd3_1 {
++	status = "okay";
++};
++
++&usbdrd_dwc3_1 {
++	status = "okay";
++	dr_mode = "host";
++};
++
++&spi0 {
++	status = "okay";
++	rx-sample-delay-ns = <10>;
++	cs-gpios = <&gpio1 29 0>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&ssic0_quad_pins>;
++	spi-nand@0 {
++		compatible = "spi-nand";
++		spi-rx-bus-width = <2>;
++		spi-tx-bus-width = <2>;
++		spi-max-frequency = <100000000>;
++		reg = <0>;
++		spi-cpol;
++		spi-cpha;
++	};
++};
++
++&spi1 {
++	status = "okay";
++	rx-sample-delay-ns = <0>;
++	cs-gpios = <&gpio2 1 0>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&ssic1_pins>;
++	spi-nor@0 {
++		compatible = "jedec,spi-nor";
++		spi-max-frequency = <25000000>;
++		reg = <0>;
++		spi-cpol;
++		spi-cpha;
++	};
++};
++
++&eqos {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&eqosc_pins>;
++};
++
++&i2c0 {
++	status = "okay";
++	clock-frequency = <100000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c0_pins>;
++};
++
++&i2c1 {
++	status = "okay";
++	clock-frequency = <100000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c1_p1_pins>;
++};
++
++&i2c2 {
++	status = "disabled";
++	clock-frequency = <100000>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c2_p1_pins>;
++};
++
++&mmc0 {
++	status = "okay";
++	phy-clkdl = <0>;
++};
++
++&mmc1 {
++	status = "okay";
++	phy-clkdl = <0>;
++};
++
++&uart0 {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_p0_s0_pins>;
++};
+--- a/cmd/fastboot.c
++++ b/cmd/fastboot.c
+@@ -0,0 +1,169 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Copyright 2008 - 2009 Windriver, <www.windriver.com>
++ * Author: Tom Rix <Tom.Rix@windriver.com>
++ *
++ * (C) Copyright 2014 Linaro, Ltd.
++ * Rob Herring <robh@kernel.org>
++ */
++#include <common.h>
++#include <command.h>
++#include <console.h>
++#include <g_dnl.h>
++#include <fastboot.h>
++#include <net.h>
++#include <pwr_led.h>
++#include <usb.h>
++#include <watchdog.h>
++#include <linux/stringify.h>
++
++static int do_fastboot_udp(int argc, char *const argv[],
++			   uintptr_t buf_addr, size_t buf_size)
++{
++#if CONFIG_IS_ENABLED(UDP_FUNCTION_FASTBOOT)
++	int err = net_loop(FASTBOOT);
++
++	if (err < 0) {
++		printf("fastboot udp error: %d\n", err);
++		return CMD_RET_FAILURE;
++	}
++
++	return CMD_RET_SUCCESS;
++#else
++	pr_err("Fastboot UDP not enabled\n");
++	return CMD_RET_FAILURE;
++#endif
++}
++
++static int do_fastboot_usb(int argc, char *const argv[],
++			   uintptr_t buf_addr, size_t buf_size)
++{
++#if CONFIG_IS_ENABLED(USB_FUNCTION_FASTBOOT)
++	int controller_index;
++	char *usb_controller;
++	char *endp;
++	int ret;
++
++	if (argc < 2)
++		return CMD_RET_USAGE;
++
++	usb_controller = argv[1];
++	controller_index = simple_strtoul(usb_controller, &endp, 0);
++	if (*endp != '\0') {
++		pr_err("Error: Wrong USB controller index format\n");
++		return CMD_RET_FAILURE;
++	}
++
++	ret = usb_gadget_initialize(controller_index);
++	if (ret) {
++		pr_err("USB init failed: %d\n", ret);
++		return CMD_RET_FAILURE;
++	}
++
++	g_dnl_clear_detach();
++	ret = g_dnl_register("usb_dnl_fastboot");
++	if (ret)
++		return ret;
++
++	if (!g_dnl_board_usb_cable_connected()) {
++		puts("\rUSB cable not detected.\n" \
++		     "Command exit.\n");
++		ret = CMD_RET_FAILURE;
++		goto exit;
++	}
++
++	pwr_led_blink_start(0);
++
++	while (1) {
++		if (g_dnl_detach())
++			break;
++		if (ctrlc())
++			break;
++		WATCHDOG_RESET();
++		pwr_led_blink_tick();
++		usb_gadget_handle_interrupts(controller_index);
++	}
++
++	ret = CMD_RET_SUCCESS;
++
++exit:
++	pwr_led_blink_stop();
++	g_dnl_unregister();
++	g_dnl_clear_detach();
++	usb_gadget_release(controller_index);
++
++	return ret;
++#else
++	pr_err("Fastboot USB not enabled\n");
++	return CMD_RET_FAILURE;
++#endif
++}
++
++static int do_fastboot(struct cmd_tbl *cmdtp, int flag, int argc,
++		       char *const argv[])
++{
++	uintptr_t buf_addr = (uintptr_t)NULL;
++	size_t buf_size = 0;
++
++	if (argc < 2)
++		return CMD_RET_USAGE;
++
++	while (argc > 1 && **(argv + 1) == '-') {
++		char *arg = *++argv;
++
++		--argc;
++		while (*++arg) {
++			switch (*arg) {
++			case 'l':
++				if (--argc <= 0)
++					return CMD_RET_USAGE;
++				buf_addr = hextoul(*++argv, NULL);
++				goto NXTARG;
++
++			case 's':
++				if (--argc <= 0)
++					return CMD_RET_USAGE;
++				buf_size = hextoul(*++argv, NULL);
++				goto NXTARG;
++
++			default:
++				return CMD_RET_USAGE;
++			}
++		}
++NXTARG:
++		;
++	}
++
++	/* Handle case when USB controller param is just '-' */
++	if (argc == 1) {
++		pr_err("Error: Incorrect USB controller index\n");
++		return CMD_RET_USAGE;
++	}
++
++	fastboot_init((void *)buf_addr, buf_size);
++
++	if (!strcmp(argv[1], "udp"))
++		return do_fastboot_udp(argc, argv, buf_addr, buf_size);
++
++	if (!strcmp(argv[1], "usb")) {
++		argv++;
++		argc--;
++	}
++
++	return do_fastboot_usb(argc, argv, buf_addr, buf_size);
++}
++
++#ifdef CONFIG_SYS_LONGHELP
++static char fastboot_help_text[] =
++	"[-l addr] [-s size] usb <controller> | udp\n"
++	"\taddr - address of buffer used during data transfers ("
++	__stringify(CONFIG_FASTBOOT_BUF_ADDR) ")\n"
++	"\tsize - size of buffer used during data transfers ("
++	__stringify(CONFIG_FASTBOOT_BUF_SIZE) ")"
++	;
++#endif
++
++U_BOOT_CMD(
++	fastboot, CONFIG_SYS_MAXARGS, 1, do_fastboot,
++	"run as a fastboot usb or udp device", fastboot_help_text
++);
+--- a/cmd/Kconfig
++++ b/cmd/Kconfig
+@@ -0,0 +1,2424 @@
++menu "Command line interface"
++
++config CMDLINE
++	bool "Support U-Boot commands"
++	default y
++	help
++	  Enable U-Boot's command-line functions. This provides a means
++	  to enter commands into U-Boot for a wide variety of purposes. It
++	  also allows scripts (containing commands) to be executed.
++	  Various commands and command categorys can be indivdually enabled.
++	  Depending on the number of commands enabled, this can add
++	  substantially to the size of U-Boot.
++
++config HUSH_PARSER
++	bool "Use hush shell"
++	depends on CMDLINE
++	help
++	  This option enables the "hush" shell (from Busybox) as command line
++	  interpreter, thus enabling powerful command line syntax like
++	  if...then...else...fi conditionals or `&&' and '||'
++	  constructs ("shell scripts").
++
++	  If disabled, you get the old, much simpler behaviour with a somewhat
++	  smaller memory footprint.
++
++config CMDLINE_EDITING
++	bool "Enable command line editing"
++	depends on CMDLINE
++	default y
++	help
++	  Enable editing and History functions for interactive command line
++	  input operations
++
++config AUTO_COMPLETE
++	bool "Enable auto complete using TAB"
++	depends on CMDLINE
++	default y
++	help
++	  Enable auto completion of commands using TAB.
++
++config SYS_LONGHELP
++	bool "Enable long help messages"
++	depends on CMDLINE
++	default y if CMDLINE
++	help
++	  Defined when you want long help messages included
++	  Do not set this option when short of memory.
++
++config SYS_PROMPT
++	string "Shell prompt"
++	default "Zynq> " if ARCH_ZYNQ
++	default "ZynqMP> " if ARCH_ZYNQMP
++	default "=> "
++	help
++	  This string is displayed in the command line to the left of the
++	  cursor.
++
++config SYS_PROMPT_HUSH_PS2
++	string "Hush shell secondary prompt"
++	depends on HUSH_PARSER
++	default "> "
++	help
++	  This defines the secondary prompt string, which is
++	  printed when the command interpreter needs more input
++	  to complete a command. Usually "> ".
++
++config SYS_XTRACE
++	bool "Command execution tracer"
++	depends on CMDLINE
++	default y if CMDLINE
++	help
++	  This option enables the possiblity to print all commands before
++	  executing them and after all variables are evaluated (similar
++	  to Bash's xtrace/'set -x' feature).
++	  To enable the tracer a variable "xtrace" needs to be defined in
++	  the environment.
++
++config BUILD_BIN2C
++	bool
++
++comment "Commands"
++
++menu "Info commands"
++
++config CMD_ACPI
++	bool "acpi"
++	depends on ACPIGEN
++	default y
++	help
++	  List and dump ACPI tables. ACPI (Advanced Configuration and Power
++	  Interface) is used mostly on x86 for providing information to the
++	  Operating System about devices in the system. The tables are set up
++	  by the firmware, typically U-Boot but possibly an earlier firmware
++	  module, if U-Boot is chain-loaded from something else. ACPI tables
++	  can also include code, to perform hardware-specific tasks required
++	  by the Operating Systems. This allows some amount of separation
++	  between the firmware and OS, and is particularly useful when you
++	  want to make hardware changes without the OS needing to be adjusted.
++
++config CMD_ADDRMAP
++	bool "addrmap"
++	depends on ADDR_MAP
++	default y
++	help
++	  List non-identity virtual-physical memory mappings for 32-bit CPUs.
++
++config CMD_BDI
++	bool "bdinfo"
++	default y
++	help
++	  Print board info
++
++config CMD_CONFIG
++	bool "config"
++	default SANDBOX
++	select BUILD_BIN2C
++	help
++	  Print ".config" contents.
++
++	  If this option is enabled, the ".config" file contents are embedded
++	  in the U-Boot image and can be printed on the console by the "config"
++	  command.  This provides information of which options are enabled on
++	  the running U-Boot.
++
++config CMD_CONSOLE
++	bool "coninfo"
++	default y
++	help
++	  Print console devices and information.
++
++config CMD_CPU
++	bool "cpu"
++	depends on CPU
++	help
++	  Print information about available CPUs. This normally shows the
++	  number of CPUs, type (e.g. manufacturer, architecture, product or
++	  internal name) and clock frequency. Other information may be
++	  available depending on the CPU driver.
++
++config CMD_LICENSE
++	bool "license"
++	select BUILD_BIN2C
++	help
++	  Print GPL license text
++
++config CMD_PMC
++	bool "pmc"
++	help
++	  Provides access to the Intel Power-Management Controller (PMC) so
++	  that its state can be examined. This does not currently support
++	  changing the state but it is still useful for debugging and seeing
++	  what is going on.
++
++config CMD_REGINFO
++	bool "reginfo"
++	depends on PPC
++	help
++	  Register dump
++
++config CMD_TLV_EEPROM
++	bool "tlv_eeprom"
++	depends on I2C_EEPROM
++	help
++	  Display and program the system EEPROM data block in ONIE Tlvinfo
++	  format. TLV stands for Type-Length-Value.
++
++config SPL_CMD_TLV_EEPROM
++	bool "tlv_eeprom for SPL"
++	depends on SPL_I2C_EEPROM
++	select SPL_DRIVERS_MISC
++	help
++	  Read system EEPROM data block in ONIE Tlvinfo format from SPL.
++
++config CMD_SBI
++	bool "sbi"
++	depends on RISCV_SMODE && SBI_V02
++	help
++	  Display information about the SBI implementation.
++
++endmenu
++
++menu "Boot commands"
++
++config CMD_BOOTD
++	bool "bootd"
++	default y
++	help
++	  Run the command stored in the environment "bootcmd", i.e.
++	  "bootd" does the same thing as "run bootcmd".
++
++config CMD_BOOTM
++	bool "bootm"
++	default y
++	help
++	  Boot an application image from the memory.
++
++config BOOTM_EFI
++	bool "Support booting UEFI FIT images"
++	depends on CMD_BOOTEFI && CMD_BOOTM && FIT
++	default y
++	help
++	  Support booting UEFI FIT images via the bootm command.
++
++config CMD_BOOTZ
++	bool "bootz"
++	help
++	  Boot the Linux zImage
++
++config CMD_BOOTI
++	bool "booti"
++	depends on ARM64 || RISCV
++	default y
++	help
++	  Boot an AArch64 Linux Kernel image from memory.
++
++config CMD_BOOT_STANDALONE
++	bool "boot standalone"
++	depends on ARM64 && VATICS_LEIPZIG
++	default y
++	help
++	  Disable mmu/dcache
++	  before booting standalone application.
++
++config BOOTM_LINUX
++	bool "Support booting Linux OS images"
++	depends on CMD_BOOTM || CMD_BOOTZ || CMD_BOOTI
++	default y
++	help
++	  Support booting the Linux kernel directly via a command such as bootm
++	  or booti or bootz.
++
++config BOOTM_NETBSD
++	bool "Support booting NetBSD (non-EFI) loader images"
++	depends on CMD_BOOTM
++	default y
++	help
++	  Support booting NetBSD via the bootm command.
++
++config BOOTM_OPENRTOS
++	bool "Support booting OPENRTOS / FreeRTOS images"
++	depends on CMD_BOOTM
++	help
++	  Support booting OPENRTOS / FreeRTOS via the bootm command.
++
++config BOOTM_OSE
++	bool "Support booting Enea OSE images"
++	depends on (ARM && (ARM64 || CPU_V7A || CPU_V7R) || SANDBOX || PPC || X86)
++	depends on CMD_BOOTM
++	help
++	  Support booting Enea OSE images via the bootm command.
++
++config BOOTM_PLAN9
++	bool "Support booting Plan9 OS images"
++	depends on CMD_BOOTM
++	default y
++	help
++	  Support booting Plan9 images via the bootm command.
++
++config BOOTM_RTEMS
++	bool "Support booting RTEMS OS images"
++	depends on CMD_BOOTM
++	default y
++	help
++	  Support booting RTEMS images via the bootm command.
++
++config BOOTM_VXWORKS
++	bool "Support booting VxWorks OS images"
++	depends on CMD_BOOTM
++	default y
++	help
++	  Support booting VxWorks images via the bootm command.
++
++config CMD_BOOTEFI
++	bool "bootefi"
++	depends on EFI_LOADER
++	default y
++	help
++	  Boot an EFI image from memory.
++
++config CMD_BOOTEFI_HELLO_COMPILE
++	bool "Compile a standard EFI hello world binary for testing"
++	depends on CMD_BOOTEFI && !CPU_V7M
++	default y
++	help
++	  This compiles a standard EFI hello world application with U-Boot so
++	  that it can be used with the test/py testing framework. This is useful
++	  for testing that EFI is working at a basic level, and for bringing
++	  up EFI support on a new architecture.
++
++	  No additional space will be required in the resulting U-Boot binary
++	  when this option is enabled.
++
++config CMD_BOOTEFI_HELLO
++	bool "Allow booting a standard EFI hello world for testing"
++	depends on CMD_BOOTEFI_HELLO_COMPILE
++	default y if CMD_BOOTEFI_SELFTEST
++	help
++	  This adds a standard EFI hello world application to U-Boot so that
++	  it can be used with the 'bootefi hello' command. This is useful
++	  for testing that EFI is working at a basic level, and for bringing
++	  up EFI support on a new architecture.
++
++source lib/efi_selftest/Kconfig
++
++config CMD_BOOTMENU
++	bool "bootmenu"
++	select MENU
++	help
++	  Add an ANSI terminal boot menu command.
++
++config CMD_ADTIMG
++	bool "adtimg"
++	help
++	  Android DTB/DTBO image manipulation commands. Read dtb/dtbo files from
++	  image into RAM, dump image structure information, etc. Those dtb/dtbo
++	  files should be merged in one dtb further, which needs to be passed to
++	  the kernel, as part of a boot process.
++
++config CMD_ABOOTIMG
++	bool "abootimg"
++	depends on ANDROID_BOOT_IMAGE
++	help
++	  Android Boot Image manipulation commands. Allows one to extract
++	  images contained in boot.img, like kernel, ramdisk, dtb, etc, and
++	  obtain corresponding meta-information from boot.img.
++
++	  See doc/android/boot-image.rst for details.
++
++config CMD_ELF
++	bool "bootelf, bootvx"
++	default y
++	select LIB_ELF
++	help
++	  Boot an ELF/vxWorks image from the memory.
++
++config CMD_FDT
++	bool "Flattened Device Tree utility commands"
++	default y
++	depends on OF_LIBFDT
++	help
++	  Do FDT related setup before booting into the Operating System.
++
++config SUPPORT_EXTENSION_SCAN
++	bool
++
++config CMD_EXTENSION
++	bool "Extension board management command"
++	select CMD_FDT
++	depends on SUPPORT_EXTENSION_SCAN
++	help
++	  Enables the "extension" command, which allows to detect
++	  extension boards connected to the system, and apply
++	  corresponding Device Tree overlays.
++
++config CMD_GO
++	bool "go"
++	default y
++	help
++	  Start an application at a given address.
++
++config CMD_RUN
++	bool "run"
++	default y
++	help
++	  Run the command in the given environment variable.
++
++config CMD_IMI
++	bool "iminfo"
++	default y
++	help
++	  Print header information for application image.
++
++config CMD_IMLS
++	bool "imls"
++	help
++	  List all images found in flash
++
++config CMD_XIMG
++	bool "imxtract"
++	default y
++	help
++	  Extract a part of a multi-image.
++
++config CMD_SPL
++	bool "spl export - Export boot information for Falcon boot"
++	depends on SPL
++	help
++	  Falcon mode allows booting directly from SPL into an Operating
++	  System such as Linux, thus skipping U-Boot proper. See
++	  doc/README.falcon for full information about how to use this
++	  command.
++
++config CMD_SPL_NAND_OFS
++	hex "Offset of OS args or dtb for Falcon-mode NAND boot"
++	depends on CMD_SPL && (TPL_NAND_SUPPORT || SPL_NAND_SUPPORT)
++	default 0
++	help
++	  This provides the offset of the command line arguments for Linux
++	  when booting from NAND in Falcon mode.  See doc/README.falcon
++	  for full information about how to use this option (and also see
++	  board/gateworks/gw_ventana/README for an example).
++
++config CMD_SPL_NOR_OFS
++	hex "Offset of OS args or dtb for Falcon-mode NOR boot"
++	depends on CMD_SPL && SPL_NOR_SUPPORT
++	default 0
++	help
++	  This provides the offset of the command line arguments or dtb for
++	  Linux when booting from NOR in Falcon mode.
++
++config CMD_SPL_WRITE_SIZE
++	hex "Size of argument area"
++	depends on CMD_SPL
++	default 0x2000
++	help
++	  This provides the size of the command-line argument area in NAND
++	  flash used by Falcon-mode boot. See the documentation until CMD_SPL
++	  for detail.
++
++config CMD_THOR_DOWNLOAD
++	bool "thor - TIZEN 'thor' download"
++	select DFU
++	help
++	  Implements the 'thor' download protocol. This is a way of
++	  downloading a software update over USB from an attached host.
++	  There is no documentation about this within the U-Boot source code
++	  but you should be able to find something on the interwebs.
++
++config CMD_ZBOOT
++	bool "zboot - x86 boot command"
++	help
++	  With x86 machines it is common to boot a bzImage file which
++	  contains both a kernel and a setup.bin file. The latter includes
++	  configuration information from the dark ages which x86 boards still
++	  need to pick things out of.
++
++	  Consider using FIT in preference to this since it supports directly
++	  booting both 32- and 64-bit kernels, as well as secure boot.
++	  Documentation is available in doc/uImage.FIT/x86-fit-boot.txt
++
++endmenu
++
++menu "Environment commands"
++
++config CMD_ASKENV
++	bool "ask for env variable"
++	help
++	  Ask for environment variable
++
++config CMD_EXPORTENV
++	bool "env export"
++	default y
++	help
++	  Export environments.
++
++config CMD_IMPORTENV
++	bool "env import"
++	default y
++	help
++	  Import environments.
++
++config CMD_EDITENV
++	bool "editenv"
++	default y
++	help
++	  Edit environment variable.
++
++config CMD_GREPENV
++	bool "search env"
++	help
++	  Allow for searching environment variables
++
++config CMD_SAVEENV
++	bool "saveenv"
++	default y
++	help
++	  Save all environment variables into the compiled-in persistent
++	  storage.
++
++config CMD_ERASEENV
++	bool "eraseenv"
++	default n
++	depends on CMD_SAVEENV
++	help
++	  Erase environment variables from the compiled-in persistent
++	  storage.
++
++config CMD_ENV_EXISTS
++	bool "env exists"
++	default y
++	help
++	  Check if a variable is defined in the environment for use in
++	  shell scripting.
++
++config CMD_ENV_CALLBACK
++	bool "env callbacks - print callbacks and their associated variables"
++	help
++	  Some environment variable have callbacks defined by
++	  U_BOOT_ENV_CALLBACK. These are called when the variable changes.
++	  For example changing "baudrate" adjust the serial baud rate. This
++	  command lists the currently defined callbacks.
++
++config CMD_ENV_FLAGS
++	bool "env flags -print variables that have non-default flags"
++	help
++	  Some environment variables have special flags that control their
++	  behaviour. For example, serial# can only be written once and cannot
++	  be deleted. This command shows the variables that have special
++	  flags.
++
++config CMD_NVEDIT_EFI
++	bool "env [set|print] -e - set/print UEFI variables"
++	depends on EFI_LOADER
++	imply HEXDUMP
++	help
++	  UEFI variables are encoded as some form of U-Boot variables.
++	  If enabled, we are allowed to set/print UEFI variables using
++	  "env" command with "-e" option without knowing details.
++
++config CMD_NVEDIT_INFO
++	bool "env info - print or evaluate environment information"
++	help
++	  Print environment information:
++	  - env_valid : is environment valid
++	  - env_ready : is environment imported into hash table
++	  - env_use_default : is default environment used
++
++	  This command can be optionally used for evaluation in scripts:
++	  [-d] : evaluate whether default environment is used
++	  [-p] : evaluate whether environment can be persisted
++	  [-q] : quiet output
++	  The result of multiple evaluations will be combined with AND.
++
++config CMD_NVEDIT_LOAD
++	bool "env load"
++	help
++	  Load all environment variables from the compiled-in persistent
++	  storage.
++
++config CMD_NVEDIT_SELECT
++	bool "env select"
++	help
++	  Select the compiled-in persistent storage of environment variables.
++
++endmenu
++
++menu "Memory commands"
++
++config CMD_BINOP
++	bool "binop"
++	help
++	  Compute binary operations (xor, or, and) of byte arrays of arbitrary
++	  size from memory and store the result in memory or the environment.
++
++config CMD_BLOBLIST
++	bool "bloblist"
++	default y if BLOBLIST
++	help
++	  Show information about the bloblist, a collection of binary blobs
++	  held in memory that persist between SPL and U-Boot. In the case of
++	  x86 devices the bloblist can be used to hold ACPI tables so that they
++	  remain available in memory.
++
++config CMD_CRC32
++	bool "crc32"
++	default y
++	select HASH
++	help
++	  Compute CRC32.
++
++config CRC32_VERIFY
++	bool "crc32 -v"
++	depends on CMD_CRC32
++	help
++	  Add -v option to verify data against a crc32 checksum.
++
++config CMD_EEPROM
++	bool "eeprom - EEPROM subsystem"
++	help
++	  (deprecated, needs conversion to driver model)
++	  Provides commands to read and write EEPROM (Electrically Erasable
++	  Programmable Read Only Memory) chips that are connected over an
++	  I2C bus.
++
++config CMD_EEPROM_LAYOUT
++	bool "Enable layout-aware eeprom commands"
++	depends on CMD_EEPROM
++	help
++	  (deprecated, needs conversion to driver model)
++	  When enabled, additional eeprom sub-commands become available.
++
++	  eeprom print - prints the contents of the eeprom in a human-readable
++	  way (eeprom layout fields, and data formatted to be fit for human
++	  consumption).
++
++	  eeprom update - allows user to update eeprom fields by specifying
++	  the field name, and providing the new data in a human readable format
++	  (same format as displayed by the eeprom print command).
++
++	  Both commands can either auto detect the layout, or be told which
++	  layout to use.
++
++	  Feature API:
++	  __weak int parse_layout_version(char *str)
++		- override to provide your own layout name parsing
++	  __weak void __eeprom_layout_assign(struct eeprom_layout *layout,
++			int layout_version);
++		- override to setup the layout metadata based on the version
++	  __weak int eeprom_layout_detect(unsigned char *data)
++		- override to provide your own algorithm for detecting layout
++			version
++	  eeprom_field.c
++		- contains various printing and updating functions for common
++			types of eeprom fields. Can be used for defining
++			custom layouts.
++
++config EEPROM_LAYOUT_HELP_STRING
++	  string "Tells user what layout names are supported"
++	  depends on CMD_EEPROM_LAYOUT
++	  default "<not defined>"
++	  help
++	    Help printed with the LAYOUT VERSIONS part of the 'eeprom'
++	    command's help.
++
++config LOOPW
++	bool "loopw"
++	help
++	  Infinite write loop on address range
++
++config CMD_MD5SUM
++	bool "md5sum"
++	default n
++	select MD5
++	help
++	  Compute MD5 checksum.
++
++config MD5SUM_VERIFY
++	bool "md5sum -v"
++	default n
++	depends on CMD_MD5SUM
++	help
++	  Add -v option to verify data against an MD5 checksum.
++
++config CMD_MEMINFO
++	bool "meminfo"
++	help
++	  Display memory information.
++
++config CMD_MEMORY
++	bool "md, mm, nm, mw, cp, cmp, base, loop"
++	default y
++	help
++	  Memory commands.
++	    md - memory display
++	    mm - memory modify (auto-incrementing address)
++	    nm - memory modify (constant address)
++	    mw - memory write (fill)
++	    cp - memory copy
++	    cmp - memory compare
++	    base - print or set address offset
++	    loop - initialize loop on address range
++
++config CMD_MEM_SEARCH
++	bool "ms - Memory search"
++	help
++	  Memory-search command
++
++	  This allows searching through a region of memory looking for hex
++	  data (byte, 16-bit word, 32-bit long, also 64-bit on machines that
++	  support it). It is also possible to search for a string. The
++	  command accepts a memory range and a list of values to search for.
++	  The values need to appear in memory in the same order they are given
++	  in the command. At most 10 matches can be returned at a time, but
++	  pressing return will show the next 10 matches. Environment variables
++	  are set for use with scripting (memmatches, memaddr, mempos).
++
++config CMD_MX_CYCLIC
++	bool "Enable cyclic md/mw commands"
++	depends on CMD_MEMORY
++	help
++          Add the "mdc" and "mwc" memory commands. These are cyclic
++          "md/mw" commands.
++          Examples:
++
++	  => mdc.b 10 4 500
++	  This command will print 4 bytes (10,11,12,13) each 500 ms.
++
++	  => mwc.l 100 12345678 10
++	  This command will write 12345678 to address 100 all 10 ms.
++
++config CMD_RANDOM
++	bool "random"
++	default y
++	depends on CMD_MEMORY && (LIB_RAND || LIB_HW_RAND)
++	help
++	  random - fill memory with random data
++
++config CMD_MEMTEST
++	bool "memtest"
++	help
++	  Simple RAM read/write test.
++
++if CMD_MEMTEST
++
++config SYS_ALT_MEMTEST
++	bool "Alternative test"
++	help
++	  Use a more complete alternative memory test.
++
++if SYS_ALT_MEMTEST
++
++config SYS_ALT_MEMTEST_BITFLIP
++	bool "Bitflip test"
++	default y
++	help
++	  The alternative memory test includes bitflip test since 2020.07.
++	  The bitflip test significantly increases the overall test time.
++	  Bitflip test can optionally be disabled here.
++
++endif
++
++config SYS_MEMTEST_START
++	hex "default start address for mtest"
++	default 0
++	help
++	  This is the default start address for mtest for simple read/write
++	  test. If no arguments are given to mtest, default address is used
++	  as start address.
++
++config SYS_MEMTEST_END
++	hex "default end address for mtest"
++	default 0x1000
++	help
++	  This is the default end address for mtest for simple read/write
++	  test. If no arguments are given to mtest, default address is used
++	  as end address.
++
++endif
++
++config CMD_SHA1SUM
++	bool "sha1sum"
++	select SHA1
++	help
++	  Compute SHA1 checksum.
++
++config SHA1SUM_VERIFY
++	bool "sha1sum -v"
++	depends on CMD_SHA1SUM
++	help
++	  Add -v option to verify data against a SHA1 checksum.
++
++config CMD_STRINGS
++	bool "strings - display strings in memory"
++	help
++	  This works similarly to the Unix 'strings' command except that it
++	  works with a memory range. String of printable characters found
++	  within the range are displayed. The minimum number of characters
++	  for a sequence to be considered a string can be provided.
++
++endmenu
++
++menu "Compression commands"
++
++config CMD_LZMADEC
++	bool "lzmadec"
++	default y if CMD_BOOTI
++	select LZMA
++	help
++	  Support decompressing an LZMA (Lempel-Ziv-Markov chain algorithm)
++	  image from memory.
++
++config CMD_UNLZ4
++	bool "unlz4"
++	default y if CMD_BOOTI
++	select LZ4
++	help
++	  Support decompressing an LZ4 image from memory region.
++
++config CMD_UNZIP
++	bool "unzip"
++	default y if CMD_BOOTI
++	select GZIP
++	help
++	  Uncompress a zip-compressed memory region.
++
++config CMD_ZIP
++	bool "zip"
++	select GZIP_COMPRESSED
++	help
++	  Compress a memory region with zlib deflate method.
++
++endmenu
++
++menu "Device access commands"
++
++config CMD_ARMFLASH
++	#depends on FLASH_CFI_DRIVER
++	bool "armflash"
++	help
++	  ARM Ltd reference designs flash partition access
++
++config CMD_ADC
++	bool "adc - Access Analog to Digital Converters info and data"
++	select ADC
++	depends on DM_REGULATOR
++	help
++	  Shows ADC device info and permit printing one-shot analog converted
++	  data from a named Analog to Digital Converter.
++
++config CMD_BCB
++	bool "bcb"
++	depends on MMC
++	depends on PARTITIONS
++	help
++	  Read/modify/write the fields of Bootloader Control Block, usually
++	  stored on the flash "misc" partition with its structure defined in:
++	  https://android.googlesource.com/platform/bootable/recovery/+/master/
++	  bootloader_message/include/bootloader_message/bootloader_message.h
++
++	  Some real-life use-cases include (but are not limited to):
++	  - Determine the "boot reason" (and act accordingly):
++	    https://source.android.com/devices/bootloader/boot-reason
++	  - Get/pass a list of commands from/to recovery:
++	    https://android.googlesource.com/platform/bootable/recovery
++	  - Inspect/dump the contents of the BCB fields
++
++config CMD_BIND
++	bool "bind/unbind - Bind or unbind a device to/from a driver"
++	depends on DM
++	help
++	  Bind or unbind a device to/from a driver from the command line.
++	  This is useful in situations where a device may be handled by several
++	  drivers. For example, this can be used to bind a UDC to the usb ether
++	  gadget driver from the command line.
++
++config CMD_CLK
++	bool "clk - Show clock frequencies"
++	help
++	  (deprecated)
++	  Shows clock frequences by calling a sock_clk_dump() hook function.
++	  This is depreated in favour of using the CLK uclass and accessing
++	  clock values from associated drivers. However currently no command
++	  exists for this.
++
++config CMD_DEMO
++	bool "demo - Demonstration commands for driver model"
++	depends on DM
++	help
++	  Provides a 'demo' command which can be used to play around with
++	  driver model. To use this properly you will need to enable one or
++	  both of the demo devices (DM_DEMO_SHAPE and DM_DEMO_SIMPLE).
++	  Otherwise you will always get an empty list of devices. The demo
++	  devices are defined in the sandbox device tree, so the easiest
++	  option is to use sandbox and pass the -d point to sandbox's
++	  u-boot.dtb file.
++
++config CMD_DFU
++	bool "dfu"
++	select DFU
++	help
++	  Enables the command "dfu" which is used to have U-Boot create a DFU
++	  class device via USB. This command requires that the "dfu_alt_info"
++	  environment variable be set and define the alt settings to expose to
++	  the host.
++
++config CMD_DM
++	bool "dm - Access to driver model information"
++	depends on DM
++	help
++	  Provides access to driver model data structures and information,
++	  such as a list of devices, list of uclasses and the state of each
++	  device (e.g. activated). This is not required for operation, but
++	  can be useful to see the state of driver model for debugging or
++	  interest.
++
++config CMD_FASTBOOT
++	bool "fastboot - Android fastboot support"
++	depends on FASTBOOT
++	help
++	  This enables the command "fastboot" which enables the Android
++	  fastboot mode for the platform. Fastboot is a protocol for
++	  downloading images, flashing and device control used on
++	  Android devices. Fastboot requires either the network stack
++	  enabled or support for acting as a USB device.
++
++	  See doc/android/fastboot.rst for more information.
++
++config CMD_FLASH
++	bool "flinfo, erase, protect"
++	default y
++	depends on MTD || FLASH_CFI_DRIVER || MTD_NOR_FLASH
++	help
++	  NOR flash support.
++	    flinfo - print FLASH memory information
++	    erase - FLASH memory
++	    protect - enable or disable FLASH write protection
++
++config CMD_FPGA
++	bool "fpga"
++	depends on FPGA
++	default y
++	help
++	  FPGA support.
++
++config CMD_FPGA_LOADBP
++	bool "fpga loadbp - load partial bitstream (Xilinx only)"
++	depends on CMD_FPGA
++	help
++	  Supports loading an FPGA device from a bitstream buffer containing
++	  a partial bitstream.
++
++config CMD_FPGA_LOADFS
++	bool "fpga loadfs - load bitstream from FAT filesystem (Xilinx only)"
++	depends on CMD_FPGA
++	help
++	  Supports loading an FPGA device from a FAT filesystem.
++
++config CMD_FPGA_LOADMK
++	bool "fpga loadmk - load bitstream from image"
++	depends on CMD_FPGA
++	help
++	  Supports loading an FPGA device from a image generated by mkimage.
++
++config CMD_FPGA_LOADP
++	bool "fpga loadp - load partial bitstream"
++	depends on CMD_FPGA
++	help
++	  Supports loading an FPGA device from a bitstream buffer containing
++	  a partial bitstream.
++
++config CMD_FPGA_LOAD_SECURE
++	bool "fpga loads - loads secure bitstreams (Xilinx only)"
++	depends on CMD_FPGA
++	help
++	  Enables the fpga loads command which is used to load secure
++	  (authenticated or encrypted or both) bitstreams on to FPGA.
++
++config CMD_FPGAD
++	bool "fpgad - dump FPGA registers"
++	help
++	  (legacy, needs conversion to driver model)
++	  Provides a way to dump FPGA registers by calling the board-specific
++	  fpga_get_reg() function. This functions similarly to the 'md'
++	  command.
++
++config CMD_FUSE
++	bool "fuse - support for the fuse subssystem"
++	help
++	  (deprecated - needs conversion to driver model)
++	  This allows reading, sensing, programming or overriding fuses
++	  which control the behaviour of the device. The command uses the
++	  fuse_...() API.
++
++config CMD_GPIO
++	bool "gpio"
++	help
++	  GPIO support.
++
++config CMD_PWR_LED
++	bool "pwrled"
++	depends on PWR_LED_BLINK
++	help
++	  Switch the power LED on or off and start or stop blinking it, so
++	  that a flashing script can indicate that it is running.
++
++config CMD_PWM
++	bool "pwm"
++	depends on DM_PWM
++	help
++	  Control PWM channels, this allows invert/config/enable/disable PWM channels.
++
++config CMD_GPT
++	bool "GPT (GUID Partition Table) command"
++	select EFI_PARTITION
++	select HAVE_BLOCK_DEVICE
++	select PARTITION_UUIDS
++	imply RANDOM_UUID
++	help
++	  Enable the 'gpt' command to ready and write GPT style partition
++	  tables.
++
++config RANDOM_UUID
++	bool "GPT Random UUID generation"
++	select LIB_UUID
++	help
++	  Enable the generation of partitions with random UUIDs if none
++	  are provided.
++
++config CMD_GPT_RENAME
++	bool "GPT partition renaming commands"
++	depends on CMD_GPT
++	help
++	  Enables the 'gpt' command to interchange names on two GPT
++	  partitions via the 'gpt swap' command or to rename single
++	  partitions via the 'rename' command.
++
++config CMD_IDE
++	bool "ide - Support for IDE drivers"
++	select IDE
++	help
++	  Provides an 'ide' command which allows accessing the IDE drive,
++	  reseting the IDE interface, printing the partition table and
++	  geting device info. It also enables the 'diskboot' command which
++	  permits booting from an IDE drive.
++
++config CMD_IO
++	bool "io - Support for performing I/O accesses"
++	help
++	  Provides an 'iod' command to display I/O space and an 'iow' command
++	  to write values to the I/O space. This can be useful for manually
++	  checking the state of devices during boot when debugging device
++	  drivers, etc.
++
++config CMD_IOTRACE
++	bool "iotrace - Support for tracing I/O activity"
++	help
++	  Provides an 'iotrace' command which supports recording I/O reads and
++	  writes in a trace buffer in memory . It also maintains a checksum
++	  of the trace records (even if space is exhausted) so that the
++	  sequence of I/O accesses can be verified.
++
++	  When debugging drivers it is useful to see what I/O accesses were
++	  done and in what order.
++
++	  Even if the individual accesses are of little interest it can be
++	  useful to verify that the access pattern is consistent each time
++	  an operation is performed. In this case a checksum can be used to
++	  characterise the operation of a driver. The checksum can be compared
++	  across different runs of the operation to verify that the driver is
++	  working properly.
++
++	  In particular, when performing major refactoring of the driver, where
++	  the access pattern should not change, the checksum provides assurance
++	  that the refactoring work has not broken the driver.
++
++	  This works by sneaking into the io.h heder for an architecture and
++	  redirecting I/O accesses through iotrace's tracing mechanism.
++
++	  For now no commands are provided to examine the trace buffer. The
++	  format is fairly simple, so 'md' is a reasonable substitute.
++
++	  Note: The checksum feature is only useful for I/O regions where the
++	  contents do not change outside of software control. Where this is not
++	  suitable you can fall back to manually comparing the addresses. It
++	  might be useful to enhance tracing to only checksum the accesses and
++	  not the data read/written.
++
++config CMD_I2C
++	bool "i2c"
++	help
++	  I2C support.
++
++config CMD_W1
++	depends on W1
++	default y if W1
++	bool "w1 - Support for Dallas 1-Wire protocol"
++	help
++	  Dallas 1-wire protocol support
++
++config CMD_LOADB
++	bool "loadb"
++	default y
++	help
++	  Load a binary file over serial line.
++
++config CMD_LOADS
++	bool "loads"
++	default y
++	help
++	  Load an S-Record file over serial line
++
++config CMD_LSBLK
++	depends on BLK
++	bool "lsblk - list block drivers and devices"
++	help
++	  Print list of available block device drivers, and for each, the list
++	  of known block devices.
++
++config CMD_MBR
++	bool "MBR (Master Boot Record) command"
++	select DOS_PARTITION
++	select HAVE_BLOCK_DEVICE
++	help
++	  Enable the 'mbr' command to ready and write MBR (Master Boot Record)
++	  style partition tables.
++
++config CMD_MISC
++	bool "misc"
++	depends on MISC
++	help
++	  Enable the command "misc" for accessing miscellaneous devices with
++	  a MISC uclass driver. The command provides listing all MISC devices
++	  as well as read and write functionalities via their drivers.
++
++config CMD_MMC
++	bool "mmc"
++	depends on MMC
++	help
++	  MMC memory mapped support.
++
++if CMD_MMC
++
++config CMD_BKOPS_ENABLE
++	bool "mmc bkops enable"
++	depends on CMD_MMC
++	default n
++	help
++	  Enable command for setting manual background operations handshake
++	  on a eMMC device. The feature is optionally available on eMMC devices
++	  conforming to standard >= 4.41.
++
++config CMD_MMC_RPMB
++	bool "Enable support for RPMB in the mmc command"
++	depends on SUPPORT_EMMC_RPMB
++	help
++	  Enable the commands for reading, writing and programming the
++	  key for the Replay Protection Memory Block partition in eMMC.
++
++config CMD_MMC_SWRITE
++	bool "mmc swrite"
++	depends on MMC_WRITE
++	select IMAGE_SPARSE
++	help
++	  Enable support for the "mmc swrite" command to write Android sparse
++	  images to eMMC.
++
++endif
++
++config CMD_CLONE
++	bool "clone"
++	depends on BLK
++	help
++	  Enable storage cloning over block devices, useful for
++	  initial flashing by external block device without network
++	  or usb support.
++
++config CMD_OPTEE_RPMB
++	bool "Enable read/write support on RPMB via OPTEE"
++	depends on SUPPORT_EMMC_RPMB && OPTEE
++	help
++	  Enable the commands for reading, writing persistent named values
++	  in the Replay Protection Memory Block partition in eMMC by
++	  using Persistent Objects in OPTEE
++
++config CMD_MTD
++	bool "mtd"
++	depends on MTD
++	select MTD_PARTITIONS
++	help
++	  MTD commands support.
++
++config CMD_MUX
++	bool "mux"
++	depends on MULTIPLEXER
++	help
++	 List, select, and deselect mux controllers on the fly.
++
++config CMD_NAND
++	bool "nand"
++	default y if NAND_SUNXI
++	depends on MTD_RAW_NAND
++	help
++	  NAND support.
++
++if CMD_NAND
++config CMD_NAND_TRIMFFS
++	bool "nand write.trimffs"
++	default y if ARCH_SUNXI
++	help
++	  Allows one to skip empty pages when flashing something on a NAND.
++
++config CMD_NAND_LOCK_UNLOCK
++	bool "nand lock/unlock"
++	help
++	  NAND locking support.
++
++config CMD_NAND_TORTURE
++	bool "nand torture"
++	help
++	  NAND torture support.
++
++endif # CMD_NAND
++
++config CMD_NVME
++	bool "nvme"
++	depends on NVME
++	default y if NVME
++	help
++	  NVM Express device support
++
++config CMD_ONENAND
++	bool "onenand - access to onenand device"
++	depends on MTD
++	help
++	  OneNAND is a brand of NAND ('Not AND' gate) flash which provides
++	  various useful features. This command allows reading, writing,
++	  and erasing blocks. It allso provides a way to show and change
++	  bad blocks, and test the device.
++
++config CMD_OSD
++	bool "osd"
++	help
++	  Enable the 'osd' command which allows to query information from and
++	  write text data to a on-screen display (OSD) device; a virtual device
++	  associated with a display capable of displaying a text overlay on the
++	  display it's associated with..
++
++config CMD_PART
++	bool "part"
++	select HAVE_BLOCK_DEVICE
++	select PARTITION_UUIDS
++	help
++	  Read and display information about the partition table on
++	  various media.
++
++config CMD_PCI
++	bool "pci - Access PCI devices"
++	help
++	  Provide access to PCI (Peripheral Interconnect Bus), a type of bus
++	  used on some devices to allow the CPU to communicate with its
++	  peripherals. Sub-commands allow bus enumeration, displaying and
++	  changing configuration space and a few other features.
++
++config CMD_PINMUX
++	bool "pinmux - show pins muxing"
++	depends on PINCTRL
++	default y if PINCTRL
++	help
++	  Parse all available pin-controllers and show pins muxing. This
++	  is useful for debug purpoer to check the pin muxing and to know if
++	  a pin is configured as a GPIO or as an alternate function.
++
++config CMD_POWEROFF
++	bool "poweroff"
++	help
++	  Poweroff/Shutdown the system
++
++config CMD_READ
++	bool "read - Read binary data from a partition"
++	help
++	  Provides low-level access to the data in a partition.
++
++config CMD_REMOTEPROC
++	bool "remoteproc"
++	depends on REMOTEPROC
++	help
++	  Support for Remote Processor control
++
++config CMD_SATA
++	bool "sata - Access SATA subsystem"
++	select SATA
++	help
++	  SATA (Serial Advanced Technology Attachment) is a serial bus
++	  standard for connecting to hard drives and other storage devices.
++	  This command provides information about attached devices and allows
++	  reading, writing and other operations.
++
++	  SATA replaces PATA (originally just ATA), which stands for Parallel AT
++	  Attachment, where AT refers to an IBM AT (Advanced Technology)
++	  computer released in 1984.
++
++config CMD_SAVES
++	bool "saves - Save a file over serial in S-Record format"
++	help
++	  Provides a way to save a binary file using the Motorola S-Record
++	  format over the serial line.
++
++config CMD_SCSI
++	bool "scsi - Access to SCSI devices"
++	default y if SCSI
++	help
++	  This provides a 'scsi' command which provides access to SCSI (Small
++	  Computer System Interface) devices. The command provides a way to
++	  scan the bus, reset the bus, read and write data and get information
++	  about devices.
++
++config CMD_SDRAM
++	bool "sdram - Print SDRAM configuration information"
++	help
++	  Provides information about attached SDRAM. This assumed that the
++	  SDRAM has an EEPROM with information that can be read using the
++	  I2C bus. This is only available on some boards.
++
++config CMD_SF
++	bool "sf"
++	depends on DM_SPI_FLASH || SPI_FLASH
++	default y if DM_SPI_FLASH
++	help
++	  SPI Flash support
++
++config CMD_SF_TEST
++	bool "sf test - Allow testing of SPI flash"
++	depends on CMD_SF
++	help
++	  Provides a way to test that SPI flash is working correctly. The
++	  test is destructive, in that an area of SPI flash must be provided
++	  for the test to use. Performance information is also provided,
++	  measuring the performance of reading, writing and erasing in
++	  Mbps (Million Bits Per Second). This value should approximately
++	  equal the SPI bus speed for a single-bit-wide SPI bus, assuming
++	  everything is working properly.
++
++config CMD_SPI
++	bool "sspi - Command to access spi device"
++	depends on SPI
++	help
++	  SPI utility command.
++
++config DEFAULT_SPI_BUS
++	int "default spi bus used by sspi command"
++	depends on CMD_SPI
++	default 0
++
++config DEFAULT_SPI_MODE
++	hex "default spi mode used by sspi command (see include/spi.h)"
++	depends on CMD_SPI
++	default 0
++
++config CMD_TSI148
++	bool "tsi148 - Command to access tsi148 device"
++	help
++	  This provides various sub-commands to initialise and configure the
++	  Turndra tsi148 device. See the command help for full details.
++
++config CMD_UFS
++	bool "Enable UFS - Universal Flash Subsystem commands"
++	depends on UFS
++	help
++	  "This provides commands to initialise and configure universal flash
++	   subsystem devices"
++
++config CMD_UNIVERSE
++	bool "universe - Command to set up the Turndra Universe controller"
++	help
++	  This allows setting up the VMEbus provided by this controller.
++	  See the command help for full details.
++
++config CMD_USB
++	bool "usb"
++	depends on USB_HOST
++	select HAVE_BLOCK_DEVICE
++	help
++	  USB support.
++
++config CMD_USB_SDP
++	bool "sdp"
++	select USB_FUNCTION_SDP
++	help
++	  Enables the command "sdp" which is used to have U-Boot emulating the
++	  Serial Download Protocol (SDP) via USB.
++
++config CMD_ROCKUSB
++	bool "rockusb"
++	depends on USB_FUNCTION_ROCKUSB
++	help
++	  Rockusb protocol is widely used by Rockchip SoC based devices. It can
++	  read/write info, image to/from devices. This enable rockusb command
++	  support to communication with rockusb device. for more detail about
++	  this command, please read doc/README.rockusb.
++
++config CMD_USB_MASS_STORAGE
++	bool "UMS usb mass storage"
++	depends on USB_GADGET_DOWNLOAD
++	select USB_FUNCTION_MASS_STORAGE
++	depends on BLK && USB_GADGET
++	help
++	  Enables the command "ums" and the USB mass storage support to the
++	  export a block device: U-Boot, the USB device, acts as a simple
++	  external hard drive plugged on the host USB port.
++
++config CMD_PVBLOCK
++	bool "Xen para-virtualized block device"
++	depends on XEN
++	select PVBLOCK
++	help
++	  Xen para-virtualized block device support
++
++config CMD_VIRTIO
++	bool "virtio"
++	depends on VIRTIO
++	depends on HAVE_BLOCK_DEVICE
++	default y if VIRTIO
++	help
++	  VirtIO block device support
++
++config CMD_WDT
++	bool "wdt"
++	depends on WDT
++	help
++	  This provides commands to control the watchdog timer devices.
++
++config CMD_AXI
++	bool "axi"
++	depends on AXI
++	help
++	  Enable the command "axi" for accessing AXI (Advanced eXtensible
++	  Interface) busses, a on-chip interconnect specification for managing
++	  functional blocks in SoC designs, which is also often used in designs
++	  involving FPGAs (e.g.  communication with IP cores in Xilinx FPGAs).
++endmenu
++
++
++menu "Shell scripting commands"
++
++config CMD_ECHO
++	bool "echo"
++	default y
++	help
++	  Echo args to console
++
++config CMD_ITEST
++	bool "itest"
++	default y
++	help
++	  Return true/false on integer compare.
++
++config CMD_SOURCE
++	bool "source"
++	default y
++	help
++	  Run script from memory
++
++config CMD_SETEXPR
++	bool "setexpr"
++	default y
++	help
++	  Evaluate boolean and math expressions and store the result in an env
++	    variable.
++	  Also supports loading the value at a memory location into a variable.
++	  If CONFIG_REGEX is enabled, setexpr also supports a gsub function.
++
++config CMD_SETEXPR_FMT
++	bool "setexpr_fmt"
++	default n
++	depends on CMD_SETEXPR
++	help
++	  Evaluate format string expression and store result in an environment
++	    variable.
++
++endmenu
++
++menu "Android support commands"
++
++config CMD_AB_SELECT
++	bool "ab_select"
++	default n
++	depends on ANDROID_AB
++	help
++	  On Android devices with more than one boot slot (multiple copies of
++	  the kernel and system images) this provides a command to select which
++	  slot should be used to boot from and register the boot attempt. This
++	  is used by the new A/B update model where one slot is updated in the
++	  background while running from the other slot.
++
++endmenu
++
++if NET
++
++menuconfig CMD_NET
++	bool "Network commands"
++	default y
++	imply NETDEVICES
++
++if CMD_NET
++
++config CMD_BOOTP
++	bool "bootp"
++	default y
++	help
++	  bootp - boot image via network using BOOTP/TFTP protocol
++
++config CMD_DHCP
++	bool "dhcp"
++	depends on CMD_BOOTP
++	help
++	  Boot image via network using DHCP/TFTP protocol
++
++config BOOTP_BOOTPATH
++	bool "Request & store 'rootpath' from BOOTP/DHCP server"
++	default y
++	depends on CMD_BOOTP
++	help
++	  Even though the config is called BOOTP_BOOTPATH, it stores the
++	  path in the variable 'rootpath'.
++
++config BOOTP_DNS
++	bool "Request & store 'dnsip' from BOOTP/DHCP server"
++	default y
++	depends on CMD_BOOTP
++	help
++	  The primary DNS server is stored as 'dnsip'. If two servers are
++	  returned, you must set BOOTP_DNS2 to store that second server IP
++	  also.
++
++config BOOTP_DNS2
++	bool "Store 'dnsip2' from BOOTP/DHCP server"
++	depends on BOOTP_DNS
++	help
++	  If a DHCP client requests the DNS server IP from a DHCP server,
++	  it is possible that more than one DNS serverip is offered to the
++	  client. If CONFIG_BOOTP_DNS2 is enabled, the secondary DNS
++	  server IP will be stored in the additional environment
++	  variable "dnsip2". The first DNS serverip is always
++	  stored in the variable "dnsip", when BOOTP_DNS is defined.
++
++config BOOTP_GATEWAY
++	bool "Request & store 'gatewayip' from BOOTP/DHCP server"
++	default y
++	depends on CMD_BOOTP
++
++config BOOTP_HOSTNAME
++	bool "Request & store 'hostname' from BOOTP/DHCP server"
++	default y
++	depends on CMD_BOOTP
++	help
++	  The name may or may not be qualified with the local domain name.
++
++config BOOTP_PREFER_SERVERIP
++	bool "serverip variable takes precedent over DHCP server IP."
++	depends on CMD_BOOTP
++	help
++	  By default a BOOTP/DHCP reply will overwrite the 'serverip' variable.
++
++	  With this option enabled, the 'serverip' variable in the environment
++	  takes precedence over DHCP server IP and will only be set by the DHCP
++	  server if not already set in the environment.
++
++config BOOTP_SUBNETMASK
++	bool "Request & store 'netmask' from BOOTP/DHCP server"
++	default y
++	depends on CMD_BOOTP
++
++config BOOTP_NTPSERVER
++	bool "Request & store 'ntpserverip' from BOOTP/DHCP server"
++	depends on CMD_BOOTP
++
++config CMD_PCAP
++	bool "pcap capture"
++	help
++	  Selecting this will allow capturing all Ethernet packets and store
++	  them in physical memory in a PCAP formated file,
++	  later to be analyzed by PCAP reader application (IE. WireShark).
++
++config BOOTP_PXE
++	bool "Send PXE client arch to BOOTP/DHCP server"
++	default y
++	depends on CMD_BOOTP && CMD_PXE
++	help
++	  Supported for ARM, ARM64, and x86 for now.
++
++config BOOTP_PXE_CLIENTARCH
++	hex
++	depends on BOOTP_PXE
++	default 0x16 if ARM64
++	default 0x15 if ARM
++	default 0 if X86
++
++config BOOTP_VCI_STRING
++	string
++	depends on CMD_BOOTP
++	default "U-Boot.armv7" if CPU_V7A || CPU_V7M || CPU_V7R
++	default "U-Boot.armv8" if ARM64
++	default "U-Boot.arm" if ARM
++	default "U-Boot"
++
++config CMD_TFTPBOOT
++	bool "tftpboot"
++	default y
++	help
++	  tftpboot - boot image via network using TFTP protocol
++
++config CMD_TFTPPUT
++	bool "tftp put"
++	depends on CMD_TFTPBOOT
++	help
++	  TFTP put command, for uploading files to a server
++
++config CMD_TFTPSRV
++	bool "tftpsrv"
++	depends on CMD_TFTPBOOT
++	help
++	  Act as a TFTP server and boot the first received file
++
++config NET_TFTP_VARS
++	bool "Control TFTP timeout and count through environment"
++	depends on CMD_TFTPBOOT
++	default y
++	help
++	  If set, allows controlling the TFTP timeout through the
++	  environment variable tftptimeout, and the TFTP maximum
++	  timeout count through the variable tftptimeoutcountmax.
++	  If unset, timeout and maximum are hard-defined as 1 second
++	  and 10 timouts per TFTP transfer.
++
++config CMD_RARP
++	bool "rarpboot"
++	help
++	  Boot image via network using RARP/TFTP protocol
++
++config CMD_NFS
++	bool "nfs"
++	default y
++	help
++	  Boot image via network using NFS protocol.
++
++config CMD_MII
++	bool "mii"
++	imply CMD_MDIO
++	help
++	  If set, allows 802.3(clause 22) MII Management functions interface access
++	  The management interface specified in Clause 22 provides
++	  a simple, two signal, serial interface to connect a
++	  Station Management entity and a managed PHY for providing access
++	  to management parameters and services.
++	  The interface is referred to as the MII management interface.
++
++config CMD_MDIO
++	bool "mdio"
++	depends on PHYLIB
++	help
++	  If set, allows Enable 802.3(clause 45) MDIO interface registers access
++	  The MDIO interface is orthogonal to the MII interface and extends
++	  it by adding access to more registers through indirect addressing.
++
++config CMD_PING
++	bool "ping"
++	help
++	  Send ICMP ECHO_REQUEST to network host
++
++config CMD_CDP
++	bool "cdp"
++	help
++	  Perform CDP network configuration
++
++config CMD_SNTP
++	bool "sntp"
++	select PROT_UDP
++	help
++	  Synchronize RTC via network
++
++config CMD_DNS
++	bool "dns"
++	help
++	  Lookup the IP of a hostname
++
++config CMD_LINK_LOCAL
++	bool "linklocal"
++	select LIB_RAND
++	help
++	  Acquire a network IP address using the link-local protocol
++
++endif
++
++config CMD_ETHSW
++	bool "ethsw"
++	help
++	  Allow control of L2 Ethernet switch commands. These are supported
++	  by the vsc9953 Ethernet driver at present. Sub-commands allow
++	  operations such as enabling / disabling a port and
++	  viewing/maintaining the filtering database (FDB)
++
++config CMD_PXE
++	bool "pxe"
++	select MENU
++	help
++	  Boot image via network using PXE protocol
++
++config CMD_WOL
++	bool "wol"
++	help
++	  Wait for wake-on-lan Magic Packet
++
++endif
++
++menu "Misc commands"
++
++config CMD_BMP
++	bool "Enable 'bmp' command"
++	depends on LCD || DM_VIDEO || VIDEO
++	help
++	  This provides a way to obtain information about a BMP-format image
++	  and to display it. BMP (which presumably stands for BitMaP) is a
++	  file format defined by Microsoft which supports images of various
++	  depths, formats and compression methods. Headers on the file
++	  determine the formats used. This command can be used by first loading
++	  the image into RAM, then using this command to look at it or display
++	  it.
++
++config CMD_BOOTCOUNT
++	bool "bootcount"
++	depends on BOOTCOUNT_LIMIT
++	help
++	  Enable the bootcount command, which allows interrogation and
++	  reset of the bootcounter.
++
++config CMD_BSP
++	bool "Enable board-specific commands"
++	help
++	  (deprecated: instead, please define a Kconfig option for each command)
++
++	  Some boards have board-specific commands which are only enabled
++	  during developemnt and need to be turned off for production. This
++	  option provides a way to control this. The commands that are enabled
++	  vary depending on the board.
++
++config CMD_BLOCK_CACHE
++	bool "blkcache - control and stats for block cache"
++	depends on BLOCK_CACHE
++	default y if BLOCK_CACHE
++	help
++	  Enable the blkcache command, which can be used to control the
++	  operation of the cache functions.
++	  This is most useful when fine-tuning the operation of the cache
++	  during development, but also allows the cache to be disabled when
++	  it might hurt performance (e.g. when using the ums command).
++
++config CMD_BUTTON
++	bool "button"
++	depends on BUTTON
++	default y if BUTTON
++	help
++	  Enable the 'button' command which allows to get the status of
++	  buttons supported by the board. The buttonss can be listed with
++	  'button list' and state can be known with 'button <label>'.
++	  Any button drivers can be controlled with this command, e.g.
++	  button_gpio.
++
++config CMD_CACHE
++	bool "icache or dcache"
++	help
++	  Enable the "icache" and "dcache" commands
++
++config CMD_CONITRACE
++	bool "conitrace - trace console input codes"
++	help
++	  Enable the 'conitrace' command which displays the codes received
++	  from the console input as hexadecimal numbers.
++
++config CMD_CLS
++	bool "Enable clear screen command 'cls'"
++	depends on CFB_CONSOLE || DM_VIDEO || LCD || VIDEO
++	default y if LCD
++	help
++	  Enable the 'cls' command which clears the screen contents
++	  on video frame buffer.
++
++config CMD_EFIDEBUG
++	bool "efidebug - display/configure UEFI environment"
++	depends on EFI_LOADER
++	select EFI_DEVICE_PATH_TO_TEXT
++	default n
++	help
++	  Enable the 'efidebug' command which provides a subset of UEFI
++	  shell utility with simplified functionality. It will be useful
++	  particularly for managing boot parameters as  well as examining
++	  various EFI status for debugging.
++
++config CMD_EXCEPTION
++	bool "exception - raise exception"
++	depends on ARM || RISCV || SANDBOX || X86
++	help
++	  Enable the 'exception' command which allows to raise an exception.
++
++config CMD_LED
++	bool "led"
++	depends on LED
++	default y if LED
++	help
++	  Enable the 'led' command which allows for control of LEDs supported
++	  by the board. The LEDs can be listed with 'led list' and controlled
++	  with led on/off/togle/blink. Any LED drivers can be controlled with
++	  this command, e.g. led_gpio.
++
++config CMD_INI
++	bool "ini"
++	help
++	  Enable the 'ini' command which allows a .ini file to be parsed and
++	  placed into environment variables. Please check the source code for
++	  this as there is no documentation.
++
++config CMD_DATE
++	bool "date"
++	default y if DM_RTC
++	select LIB_DATE
++	help
++	  Enable the 'date' command for getting/setting the time/date in RTC
++	  devices.
++
++config CMD_RTC
++	bool "rtc"
++	depends on DM_RTC
++	help
++	  Enable the 'rtc' command for low-level access to RTC devices.
++
++config CMD_TIME
++	bool "time"
++	help
++	  Run commands and summarize execution time.
++
++config CMD_GETTIME
++	bool "gettime - read elapsed time"
++	help
++	  Enable the 'gettime' command which reads the elapsed time since
++	  U-Boot started running. This shows the time in seconds and
++	  milliseconds. See also the 'bootstage' command which provides more
++	  flexibility for boot timing.
++
++config CMD_RNG
++	bool "rng command"
++	depends on DM_RNG
++	select HEXDUMP
++	help
++	  Print bytes from the hardware random number generator.
++
++config CMD_SLEEP
++	bool "sleep"
++	default y
++	help
++	  Delay execution for some time
++
++config MP
++	bool "support for multiprocessor"
++	help
++	  This provides an option to brinup
++	  different processors in multiprocessor
++	  cases.
++
++config CMD_TIMER
++	bool "timer"
++	help
++	  Access the system timer.
++
++config CMD_SOUND
++	bool "sound"
++	depends on SOUND
++	help
++	  This provides basic access to the U-Boot's sound support. The main
++	  feature is to play a beep.
++
++	     sound init   - set up sound system
++	     sound play   - play a sound
++
++config CMD_SYSBOOT
++	bool "sysboot"
++	select MENU
++	help
++	  Boot image via local extlinux.conf file
++
++config CMD_QFW
++	bool "qfw"
++	select QFW
++	help
++	  This provides access to the QEMU firmware interface.  The main
++	  feature is to allow easy loading of files passed to qemu-system
++	  via -kernel / -initrd
++
++config CMD_PSTORE
++	bool "pstore"
++	help
++	  This provides access to Linux PStore with Rammoops backend. The main
++	  feature is to allow to display or save PStore records.
++
++	  See doc/pstore.rst for more information.
++
++if CMD_PSTORE
++
++config CMD_PSTORE_MEM_ADDR
++	hex "Memory Address"
++	depends on CMD_PSTORE
++	help
++	  Base addr used for PStore ramoops memory, should be identical to
++	  ramoops.mem_address parameter used by kernel
++
++config CMD_PSTORE_MEM_SIZE
++	hex "Memory size"
++	depends on CMD_PSTORE
++	default "0x10000"
++	help
++	  Size of PStore ramoops memory, should be identical to ramoops.mem_size
++	  parameter used by kernel, a power of 2 and larger than the sum of the
++	  record sizes
++
++config CMD_PSTORE_RECORD_SIZE
++	hex "Dump record size"
++	depends on CMD_PSTORE
++	default "0x1000"
++	help
++	  Size of each dump done on oops/panic, should be identical to
++	  ramoops.record_size parameter used by kernel and a power of 2
++	  Must be non-zero
++
++config CMD_PSTORE_CONSOLE_SIZE
++	hex "Kernel console log size"
++	depends on CMD_PSTORE
++	default "0x1000"
++	help
++	  Size of kernel console log, should be identical to
++	  ramoops.console_size parameter used by kernel and a power of 2
++	  Must be non-zero
++
++config CMD_PSTORE_FTRACE_SIZE
++	hex "FTrace log size"
++	depends on CMD_PSTORE
++	default "0x1000"
++	help
++	  Size of ftrace log, should be identical to ramoops.ftrace_size
++	  parameter used by kernel and a power of 2
++
++config CMD_PSTORE_PMSG_SIZE
++	hex "User space message log size"
++	depends on CMD_PSTORE
++	default "0x1000"
++	help
++	  Size of user space message log, should be identical to
++	  ramoops.pmsg_size parameter used by kernel and a power of 2
++
++config CMD_PSTORE_ECC_SIZE
++	int "ECC size"
++	depends on CMD_PSTORE
++	default "0"
++	help
++	if non-zero, the option enables ECC support and specifies ECC buffer
++	size in bytes (1 is a special value, means 16 bytes ECC), should be
++	identical to ramoops.ramoops_ecc parameter used by kernel
++
++endif
++
++source "cmd/mvebu/Kconfig"
++
++config CMD_TERMINAL
++	bool "terminal - provides a way to attach a serial terminal"
++	help
++	  Provides a 'cu'-like serial terminal command. This can be used to
++	  access other serial ports from the system console. The terminal
++	  is very simple with no special processing of characters. As with
++	  cu, you can press ~. (tilde followed by period) to exit.
++
++config CMD_UUID
++	bool "uuid, guid - generation of unique IDs"
++	select LIB_UUID
++	help
++	  This enables two commands:
++
++	     uuid - generate random Universally Unique Identifier
++	     guid - generate Globally Unique Identifier based on random UUID
++
++	  The two commands are very similar except for the endianness of the
++	  output.
++
++endmenu
++
++source "cmd/ti/Kconfig"
++
++config CMD_BOOTSTAGE
++	bool "Enable the 'bootstage' command"
++	depends on BOOTSTAGE
++	help
++	  Add a 'bootstage' command which supports printing a report
++	  and un/stashing of bootstage data.
++
++menu "Power commands"
++config CMD_PMIC
++	bool "Enable Driver Model PMIC command"
++	depends on DM_PMIC
++	help
++	  This is the pmic command, based on a driver model pmic's API.
++	  Command features are unchanged:
++	  - list               - list pmic devices
++	  - pmic dev <id>      - show or [set] operating pmic device (NEW)
++	  - pmic dump          - dump registers
++	  - pmic read address  - read byte of register at address
++	  - pmic write address - write byte to register at address
++	  The only one change for this command is 'dev' subcommand.
++
++config CMD_REGULATOR
++	bool "Enable Driver Model REGULATOR command"
++	depends on DM_REGULATOR
++	help
++	  This command is based on driver model regulator's API.
++	  User interface features:
++	  - list               - list regulator devices
++	  - regulator dev <id> - show or [set] operating regulator device
++	  - regulator info     - print constraints info
++	  - regulator status   - print operating status
++	  - regulator value <val] <-f> - print/[set] voltage value [uV]
++	  - regulator current <val>    - print/[set] current value [uA]
++	  - regulator mode <id>        - print/[set] operating mode id
++	  - regulator enable           - enable the regulator output
++	  - regulator disable          - disable the regulator output
++
++	  The '-f' (force) option can be used for set the value which exceeds
++	  the limits, which are found in device-tree and are kept in regulator's
++	  uclass plat structure.
++
++endmenu
++
++menu "Security commands"
++config CMD_AES
++	bool "Enable the 'aes' command"
++	select AES
++	help
++	  This provides a means to encrypt and decrypt data using the AES
++	  (Advanced Encryption Standard). This algorithm uses a symetric key
++	  and is widely used as a streaming cipher. Different key lengths are
++	  supported by the algorithm but this command only supports 128 bits
++	  at present.
++
++config CMD_BLOB
++	bool "Enable the 'blob' command"
++	depends on !MX6ULL && !MX6SLL && !MX6SL
++	select IMX_HAB if ARCH_MX6 || ARCH_MX7 || ARCH_MX7ULP || ARCH_IMX8M
++	help
++	  This is used with the Freescale secure boot mechanism.
++
++	  Freescale's SEC block has built-in Blob Protocol which provides
++	  a method for protecting user-defined data across system power
++	  cycles. SEC block protects data in a data structure called a Blob,
++	  which provides both confidentiality and integrity protection.
++
++	  Encapsulating data as a blob
++	  Each time that the Blob Protocol is used to protect data, a
++	  different randomly generated key is used to encrypt the data.
++	  This random key is itself encrypted using a key which is derived
++	  from SoC's non-volatile secret key and a 16 bit Key identifier.
++	  The resulting encrypted key along with encrypted data is called a
++	  blob. The non-volatile secure key is available for use only during
++	  secure boot.
++
++	  During decapsulation, the reverse process is performed to get back
++	  the original data.
++
++	  Sub-commands:
++	    blob enc - encapsulating data as a cryptgraphic blob
++	    blob dec - decapsulating cryptgraphic blob to get the data
++
++	  Syntax:
++
++	  blob enc src dst len km
++
++	  Encapsulate and create blob of data $len bytes long
++	  at address $src and store the result at address $dst.
++	  $km is the 16 byte key modifier is also required for
++	  generation/use as key for cryptographic operation. Key
++	  modifier should be 16 byte long.
++
++	  blob dec src dst len km
++
++	  Decapsulate the  blob of data at address $src and
++	  store result of $len byte at addr $dst.
++	  $km is the 16 byte key modifier is also required for
++	  generation/use as key for cryptographic operation. Key
++	  modifier should be 16 byte long.
++
++config CMD_HASH
++	bool "Support 'hash' command"
++	select HASH
++	help
++	  This provides a way to hash data in memory using various supported
++	  algorithms (such as SHA1, MD5, CRC32). The computed digest can be
++	  saved to memory or to an environment variable. It is also possible
++	  to verify a hash against data in memory.
++
++config CMD_HVC
++	bool "Support the 'hvc' command"
++	depends on ARM_SMCCC
++	help
++	  Allows issuing Hypervisor Calls (HVCs). Mostly useful for
++	  development and testing.
++
++config CMD_SMC
++	bool "Support the 'smc' command"
++	depends on ARM_SMCCC
++	help
++	  Allows issuing Secure Monitor Calls (SMCs). Mostly useful for
++	  development and testing.
++
++config HASH_VERIFY
++	bool "hash -v"
++	depends on CMD_HASH
++	help
++	  Add -v option to verify data against a hash.
++
++config CMD_SCP03
++	bool "scp03 - SCP03 enable and rotate/provision operations"
++	depends on SCP03
++	help
++	  This command provides access to a Trusted Application
++	  running in a TEE to request Secure Channel Protocol 03
++	  (SCP03) enablement and/or rotation of its SCP03 keys.
++
++config CMD_TPM_V1
++	bool
++
++config CMD_TPM_V2
++	bool
++
++config CMD_TPM
++	bool "Enable the 'tpm' command"
++	depends on TPM_V1 || TPM_V2
++	select CMD_TPM_V1 if TPM_V1
++	select CMD_TPM_V2 if TPM_V2
++	help
++	  This provides a means to talk to a TPM from the command line. A wide
++	  range of commands if provided - see 'tpm help' for details. The
++	  command requires a suitable TPM on your board and the correct driver
++	  must be enabled.
++
++if CMD_TPM
++
++config CMD_TPM_TEST
++	bool "Enable the 'tpm test' command"
++	depends on TPM_V1
++	help
++	  This provides a a series of tests to confirm that the TPMv1.x is
++	  working correctly. The tests cover initialisation, non-volatile RAM,
++	  extend, global lock and checking that timing is within expectations.
++	  The tests pass correctly on Infineon TPMs but may need to be adjusted
++	  for other devices.
++
++endif
++
++endmenu
++
++menu "Firmware commands"
++config CMD_CROS_EC
++	bool "Enable crosec command"
++	depends on CROS_EC
++	default y
++	help
++	  Enable command-line access to the Chrome OS EC (Embedded
++	  Controller). This provides the 'crosec' command which has
++	  a number of sub-commands for performing EC tasks such as
++	  updating its flash, accessing a small saved context area
++	  and talking to the I2C bus behind the EC (if there is one).
++endmenu
++
++menu "Filesystem commands"
++config CMD_BTRFS
++	bool "Enable the 'btrsubvol' command"
++	select FS_BTRFS
++	help
++	  This enables the 'btrsubvol' command to list subvolumes
++	  of a BTRFS filesystem. There are no special commands for
++	  listing BTRFS directories or loading BTRFS files - this
++	  can be done by the generic 'fs' commands (see CMD_FS_GENERIC)
++	  when BTRFS is enabled (see FS_BTRFS).
++
++config CMD_CBFS
++	bool "Enable the 'cbfs' command"
++	depends on FS_CBFS
++	help
++	  Define this to enable support for reading from a Coreboot
++	  filesystem. This is a ROM-based filesystem used for accessing files
++	  on systems that use coreboot as the first boot-loader and then load
++	  U-Boot to actually boot the Operating System. Available commands are
++	  cbfsinit, cbfsinfo, cbfsls and cbfsload.
++
++config CMD_CRAMFS
++	bool "Enable the 'cramfs' command"
++	depends on FS_CRAMFS
++	help
++	  This provides commands for dealing with CRAMFS (Compressed ROM
++	  filesystem). CRAMFS is useful when space is tight since files are
++	  compressed. Two commands are provided:
++
++	     cramfsls   - lists files in a cramfs image
++	     cramfsload - loads a file from a cramfs image
++
++config CMD_EXT2
++	bool "ext2 command support"
++	select FS_EXT4
++	help
++	  Enables EXT2 FS command
++
++config CMD_EXT4
++	bool "ext4 command support"
++	select FS_EXT4
++	help
++	  Enables EXT4 FS command
++
++config CMD_EXT4_WRITE
++	depends on CMD_EXT4
++	bool "ext4 write command support"
++	select EXT4_WRITE
++	help
++	  Enables EXT4 FS write command
++
++config CMD_FAT
++	bool "FAT command support"
++	select FS_FAT
++	help
++	  Support for the FAT fs
++
++config CMD_SQUASHFS
++	bool "SquashFS command support"
++	select FS_SQUASHFS
++	help
++	  Enables SquashFS filesystem commands (e.g. load, ls).
++
++config CMD_FS_GENERIC
++	bool "filesystem commands"
++	help
++	  Enables filesystem commands (e.g. load, ls) that work for multiple
++	  fs types.
++
++config CMD_FS_UUID
++	bool "fsuuid command"
++	help
++	  Enables fsuuid command for filesystem UUID.
++
++config CMD_JFFS2
++	bool "jffs2 command"
++	select FS_JFFS2
++	help
++	  Enables commands to support the JFFS2 (Journalling Flash File System
++	  version 2) filesystem. This enables fsload, ls and fsinfo which
++	  provide the ability to load files, list directories and obtain
++	  filesystem information.
++
++config CMD_MTDPARTS
++	bool "MTD partition support"
++	depends on MTD
++	help
++	  MTD partitioning tool support.
++	  It is strongly encouraged to avoid using this command
++	  anymore along with 'sf', 'nand', 'onenand'. One can still
++	  declare the partitions in the mtdparts environment variable
++	  but better use the MTD stack and the 'mtd' command instead.
++
++config CMD_MTDPARTS_SPREAD
++	bool "Padd partition size to take account of bad blocks"
++	depends on CMD_MTDPARTS
++	help
++	  This enables the 'spread' sub-command of the mtdparts command.
++	  This command will modify the existing mtdparts variable by increasing
++	  the size of the partitions such that 1) each partition's net size is
++	  at least as large as the size specified in the mtdparts variable and
++	  2) each partition starts on a good block.
++
++config CMD_MTDPARTS_SHOW_NET_SIZES
++	bool "Show net size (w/o bad blocks) of partitions"
++	depends on CMD_MTDPARTS
++	help
++	  Adds two columns to the printed partition table showing the
++	  effective usable size of a partition, if bad blocks are taken
++	  into account.
++
++config MTDIDS_DEFAULT
++	string "Default MTD IDs"
++	depends on MTD || SPI_FLASH
++	help
++	  Defines a default MTD IDs list for use with MTD partitions in the
++	  Linux MTD command line partitions format.
++
++config MTDPARTS_DEFAULT
++	string "Default MTD partition scheme"
++	depends on MTD || SPI_FLASH
++	help
++	  Defines a default MTD partitioning scheme in the Linux MTD command
++	  line partitions format
++
++config CMD_REISER
++	bool "reiser - Access to reiserfs filesystems"
++	help
++	  This provides two commands which operate on a resierfs filesystem,
++	  commonly used some years ago:
++
++	    reiserls - list files
++	    reiserload - load a file
++
++config CMD_YAFFS2
++	bool "yaffs2 - Access of YAFFS2 filesystem"
++	depends on YAFFS2
++	default y
++	help
++	  This provides commands for accessing a YAFFS2 filesystem. Yet
++	  Another Flash Filesystem 2 is a filesystem designed specifically
++	  for NAND flash. It incorporates bad-block management and ensures
++	  that device writes are sequential regardless of filesystem
++	  activity.
++
++config CMD_ZFS
++	bool "zfs - Access of ZFS filesystem"
++	help
++	  This provides commands to accessing a ZFS filesystem, commonly used
++	  on Solaris systems. Two sub-commands are provided:
++
++	    zfsls - list files in a directory
++	    zfsload - load a file
++
++	  See doc/README.zfs for more details.
++
++endmenu
++
++menu "Debug commands"
++
++config CMD_BEDBUG
++	bool "bedbug"
++	help
++	  The bedbug (emBEDded deBUGger) command provides debugging features
++	  for some PowerPC processors. For details please see the
++	  documentation in doc/README.bedbug.
++
++config CMD_CBSYSINFO
++	bool "cbsysinfo"
++	depends on X86
++	default y if SYS_COREBOOT
++	help
++	  This provides information about the coreboot sysinfo table stored in
++	  memory by coreboot before jumping to U-Boot. It can be useful for
++	  debugging the beaaviour of coreboot or U-Boot.
++
++config CMD_DIAG
++	bool "diag - Board diagnostics"
++	help
++	  This command provides access to board diagnostic tests. These are
++	  called Power-on Self Tests (POST). The command allows listing of
++	  available tests and running either all the tests, or specific tests
++	  identified by name.
++
++config CMD_IRQ
++	bool "irq - Show information about interrupts"
++	depends on !ARM && !MIPS && !RISCV && !SH
++	help
++	  This enables two commands:
++
++	     interrupts - enable or disable interrupts
++	     irqinfo - print device-specific interrupt information
++
++config CMD_KGDB
++	bool "kgdb - Allow debugging of U-Boot with gdb"
++	depends on PPC
++	help
++	  This enables a 'kgdb' command which allows gdb to connect to U-Boot
++	  over a serial link for debugging purposes. This allows
++	  single-stepping, inspecting variables, etc. This is supported only
++	  on PowerPC at present.
++
++config CMD_LOG
++	bool "log - Generation, control and access to logging"
++	select LOG
++	select GETOPT
++	help
++	  This provides access to logging features. It allows the output of
++	  log data to be controlled to a limited extent (setting up the default
++	  maximum log level for emitting of records). It also provides access
++	  to a command used for testing the log system.
++
++config CMD_TRACE
++	bool "trace - Support tracing of function calls and timing"
++	help
++	  Enables a command to control using of function tracing within
++	  U-Boot. This allows recording of call traces including timing
++	  information. The command can write data to memory for exporting
++	  for analysis (e.g. using bootchart). See doc/README.trace for full
++	  details.
++
++config CMD_AVB
++	bool "avb - Android Verified Boot 2.0 operations"
++	depends on AVB_VERIFY
++	default n
++	help
++	  Enables a "avb" command to perform verification of partitions using
++	  Android Verified Boot 2.0 functionality. It includes such subcommands:
++	    avb init - initialize avb2 subsystem
++	    avb read_rb - read rollback index
++	    avb write_rb - write rollback index
++	    avb is_unlocked - check device lock state
++	    avb get_uuid - read and print uuid of a partition
++	    avb read_part - read data from partition
++	    avb read_part_hex - read data from partition and output to stdout
++	    avb write_part - write data to partition
++	    avb verify - run full verification chain
++
++config CMD_STACKPROTECTOR_TEST
++	bool "Test command for stack protector"
++	depends on STACKPROTECTOR
++	help
++	  Enable stackprot_test command
++	  The stackprot_test command will force a stack overrun to test
++	  the stack smashing detection mechanisms.
++
++endmenu
++
++config CMD_UBI
++	tristate "Enable UBI - Unsorted block images commands"
++	select MTD_UBI
++	help
++	  UBI is a software layer above MTD layer which admits use of LVM-like
++	  logical volumes on top of MTD devices, hides some complexities of
++	  flash chips like wear and bad blocks and provides some other useful
++	  capabilities. Please, consult the MTD web site for more details
++	  (www.linux-mtd.infradead.org). Activate this option if you want
++	  to use U-Boot UBI commands.
++	  It is also strongly encouraged to also enable CONFIG_MTD to get full
++	  partition support.
++
++config CMD_UBI_RENAME
++       bool "Enable rename"
++       depends on CMD_UBI
++       default n
++       help
++         Enable a "ubi" command to rename ubi volume:
++	   ubi rename <oldname> <newname>
++
++config CMD_UBIFS
++	tristate "Enable UBIFS - Unsorted block images filesystem commands"
++	depends on CMD_UBI
++	default y if CMD_UBI
++	select LZO
++	help
++	  UBIFS is a file system for flash devices which works on top of UBI.
++
++config MMC_SPEED_MODE_SET
++	bool "set speed mode using mmc command"
++	depends on CMD_MMC
++	default n
++	help
++	  Enable setting speed mode using mmc rescan and mmc dev commands.
++	  The speed mode is provided as the last argument in these commands
++	  and is indicated using the index from enum bus_mode in
++	  include/mmc.h. A speed mode can be set only if it has already
++	  been enabled in the device tree.
++endmenu
+--- a/cmd/Makefile
++++ b/cmd/Makefile
+@@ -0,0 +1,258 @@
++# SPDX-License-Identifier: GPL-2.0+
++#
++# (C) Copyright 2004-2006
++# Wolfgang Denk, DENX Software Engineering, wd@denx.de.
++
++ifndef CONFIG_SPL_BUILD
++# core command
++obj-y += boot.o
++obj-$(CONFIG_CMD_BOOTM) += bootm.o
++obj-y += help.o
++obj-y += panic.o
++obj-y += version.o
++
++# command
++obj-$(CONFIG_CMD_ACPI) += acpi.o
++obj-$(CONFIG_CMD_ADDRMAP) += addrmap.o
++obj-$(CONFIG_CMD_AES) += aes.o
++obj-$(CONFIG_CMD_AB_SELECT) += ab_select.o
++obj-$(CONFIG_CMD_ADC) += adc.o
++obj-$(CONFIG_CMD_ARMFLASH) += armflash.o
++obj-$(CONFIG_HAVE_BLOCK_DEVICE) += blk_common.o
++obj-$(CONFIG_CMD_SOURCE) += source.o
++obj-$(CONFIG_CMD_BCB) += bcb.o
++obj-$(CONFIG_CMD_BDI) += bdinfo.o
++obj-$(CONFIG_CMD_BEDBUG) += bedbug.o
++obj-$(CONFIG_CMD_BIND) += bind.o
++obj-$(CONFIG_CMD_BINOP) += binop.o
++obj-$(CONFIG_CMD_BLOBLIST) += bloblist.o
++obj-$(CONFIG_CMD_BLOCK_CACHE) += blkcache.o
++obj-$(CONFIG_CMD_BMP) += bmp.o
++obj-$(CONFIG_CMD_BOOTCOUNT) += bootcount.o
++obj-$(CONFIG_CMD_BOOTEFI) += bootefi.o
++obj-$(CONFIG_CMD_BOOTMENU) += bootmenu.o
++obj-$(CONFIG_CMD_BOOTSTAGE) += bootstage.o
++obj-$(CONFIG_CMD_BOOTZ) += bootz.o
++obj-$(CONFIG_CMD_BOOTI) += booti.o
++obj-$(CONFIG_CMD_BOOT_STANDALONE) += boot_standalone.o
++obj-$(CONFIG_CMD_BTRFS) += btrfs.o
++obj-$(CONFIG_CMD_BUTTON) += button.o
++obj-$(CONFIG_CMD_CACHE) += cache.o
++obj-$(CONFIG_CMD_CBFS) += cbfs.o
++obj-$(CONFIG_CMD_CLK) += clk.o
++obj-$(CONFIG_CMD_CLS) += cls.o
++obj-$(CONFIG_CMD_CONFIG) += config.o
++obj-$(CONFIG_CMD_CONITRACE) += conitrace.o
++obj-$(CONFIG_CMD_CONSOLE) += console.o
++obj-$(CONFIG_CMD_CPU) += cpu.o
++obj-$(CONFIG_DATAFLASH_MMC_SELECT) += dataflash_mmc_mux.o
++obj-$(CONFIG_CMD_DATE) += date.o
++obj-$(CONFIG_CMD_DEMO) += demo.o
++obj-$(CONFIG_CMD_DM) += dm.o
++obj-$(CONFIG_CMD_SOUND) += sound.o
++ifdef CONFIG_POST
++obj-$(CONFIG_CMD_DIAG) += diag.o
++endif
++obj-$(CONFIG_CMD_ADTIMG) += adtimg.o
++obj-$(CONFIG_CMD_ABOOTIMG) += abootimg.o
++obj-$(CONFIG_CMD_EXTENSION) += extension_board.o
++obj-$(CONFIG_CMD_ECHO) += echo.o
++obj-$(CONFIG_ENV_IS_IN_EEPROM) += eeprom.o
++obj-$(CONFIG_CMD_EEPROM) += eeprom.o
++obj-$(CONFIG_EFI_STUB) += efi.o
++obj-$(CONFIG_CMD_EFIDEBUG) += efidebug.o
++obj-$(CONFIG_CMD_ELF) += elf.o
++obj-$(CONFIG_HUSH_PARSER) += exit.o
++obj-$(CONFIG_CMD_EXT4) += ext4.o
++obj-$(CONFIG_CMD_EXT2) += ext2.o
++obj-$(CONFIG_CMD_FAT) += fat.o
++obj-$(CONFIG_CMD_FDT) += fdt.o
++obj-$(CONFIG_CMD_SQUASHFS) += sqfs.o
++obj-$(CONFIG_CMD_FLASH) += flash.o
++obj-$(CONFIG_CMD_FPGA) += fpga.o
++obj-$(CONFIG_CMD_FPGAD) += fpgad.o
++obj-$(CONFIG_CMD_FS_GENERIC) += fs.o
++obj-$(CONFIG_CMD_FUSE) += fuse.o
++obj-$(CONFIG_CMD_GETTIME) += gettime.o
++obj-$(CONFIG_CMD_GPIO) += gpio.o
++obj-$(CONFIG_CMD_PWR_LED) += pwrled.o
++obj-$(CONFIG_CMD_HVC) += smccc.o
++obj-$(CONFIG_CMD_I2C) += i2c.o
++obj-$(CONFIG_CMD_IOTRACE) += iotrace.o
++obj-$(CONFIG_CMD_HASH) += hash.o
++obj-$(CONFIG_CMD_IDE) += ide.o disk.o
++obj-$(CONFIG_CMD_INI) += ini.o
++obj-$(CONFIG_CMD_IRQ) += irq.o
++obj-$(CONFIG_CMD_ITEST) += itest.o
++obj-$(CONFIG_CMD_JFFS2) += jffs2.o
++obj-$(CONFIG_CMD_CRAMFS) += cramfs.o
++obj-$(CONFIG_LED_STATUS_CMD) += legacy_led.o
++obj-$(CONFIG_CMD_LED) += led.o
++obj-$(CONFIG_CMD_LICENSE) += license.o
++obj-y += load.o
++obj-$(CONFIG_CMD_LOG) += log.o
++obj-$(CONFIG_CMD_LSBLK) += lsblk.o
++obj-$(CONFIG_ID_EEPROM) += mac.o
++obj-$(CONFIG_CMD_MD5SUM) += md5sum.o
++obj-$(CONFIG_CMD_MEMORY) += mem.o
++obj-$(CONFIG_CMD_IO) += io.o
++obj-$(CONFIG_CMD_MFSL) += mfsl.o
++obj-$(CONFIG_CMD_MII) += mii.o
++obj-$(CONFIG_CMD_MISC) += misc.o
++obj-$(CONFIG_CMD_MDIO) += mdio.o
++obj-$(CONFIG_CMD_SLEEP) += sleep.o
++obj-$(CONFIG_CMD_MMC) += mmc.o
++obj-$(CONFIG_CMD_OPTEE_RPMB) += optee_rpmb.o
++obj-$(CONFIG_MP) += mp.o
++obj-$(CONFIG_CMD_MTD) += mtd.o
++obj-$(CONFIG_CMD_MTDPARTS) += mtdparts.o
++obj-$(CONFIG_CMD_CLONE) += clone.o
++ifneq ($(CONFIG_CMD_NAND)$(CONFIG_CMD_SF),)
++obj-y += legacy-mtd-utils.o
++endif
++obj-$(CONFIG_CMD_MUX) += mux.o
++obj-$(CONFIG_CMD_NAND) += nand.o
++obj-$(CONFIG_CMD_NET) += net.o
++obj-$(CONFIG_CMD_NVEDIT_EFI) += nvedit_efi.o
++obj-$(CONFIG_CMD_ONENAND) += onenand.o
++obj-$(CONFIG_CMD_OSD) += osd.o
++obj-$(CONFIG_CMD_PART) += part.o
++obj-$(CONFIG_CMD_PCAP) += pcap.o
++ifdef CONFIG_PCI
++obj-$(CONFIG_CMD_PCI) += pci.o
++endif
++obj-$(CONFIG_CMD_PINMUX) += pinmux.o
++obj-$(CONFIG_CMD_PMC) += pmc.o
++obj-$(CONFIG_CMD_PSTORE) += pstore.o
++obj-$(CONFIG_CMD_PWM) += pwm.o
++obj-$(CONFIG_CMD_PXE) += pxe.o pxe_utils.o
++obj-$(CONFIG_CMD_WOL) += wol.o
++obj-$(CONFIG_CMD_QFW) += qfw.o
++obj-$(CONFIG_CMD_READ) += read.o
++obj-$(CONFIG_CMD_REGINFO) += reginfo.o
++obj-$(CONFIG_CMD_REISER) += reiser.o
++obj-$(CONFIG_CMD_REMOTEPROC) += remoteproc.o
++obj-$(CONFIG_CMD_RNG) += rng.o
++obj-$(CONFIG_CMD_ROCKUSB) += rockusb.o
++obj-$(CONFIG_CMD_RTC) += rtc.o
++obj-$(CONFIG_SANDBOX) += host.o
++obj-$(CONFIG_CMD_SATA) += sata.o
++obj-$(CONFIG_CMD_NVME) += nvme.o
++obj-$(CONFIG_SANDBOX) += sb.o
++obj-$(CONFIG_CMD_SF) += sf.o
++obj-$(CONFIG_CMD_SCSI) += scsi.o disk.o
++obj-$(CONFIG_CMD_SHA1SUM) += sha1sum.o
++obj-$(CONFIG_CMD_SETEXPR) += setexpr.o
++obj-$(CONFIG_CMD_SETEXPR_FMT) += printf.o
++obj-$(CONFIG_CMD_SPI) += spi.o
++obj-$(CONFIG_CMD_STRINGS) += strings.o
++obj-$(CONFIG_CMD_SMC) += smccc.o
++obj-$(CONFIG_CMD_SYSBOOT) += sysboot.o pxe_utils.o
++obj-$(CONFIG_CMD_STACKPROTECTOR_TEST) += stackprot_test.o
++obj-$(CONFIG_CMD_TERMINAL) += terminal.o
++obj-$(CONFIG_CMD_TIME) += time.o
++obj-$(CONFIG_CMD_TIMER) += timer.o
++obj-$(CONFIG_CMD_TRACE) += trace.o
++obj-$(CONFIG_HUSH_PARSER) += test.o
++obj-$(CONFIG_CMD_TPM) += tpm-common.o
++obj-$(CONFIG_CMD_TPM_V1) += tpm-v1.o
++obj-$(CONFIG_CMD_TPM_TEST) += tpm_test.o
++obj-$(CONFIG_CMD_TPM_V2) += tpm-v2.o
++obj-$(CONFIG_CMD_CROS_EC) += cros_ec.o
++obj-$(CONFIG_CMD_TSI148) += tsi148.o
++obj-$(CONFIG_CMD_UBI) += ubi.o
++obj-$(CONFIG_CMD_UBIFS) += ubifs.o
++obj-$(CONFIG_CMD_UNIVERSE) += universe.o
++obj-$(CONFIG_CMD_UNLZ4) += unlz4.o
++obj-$(CONFIG_CMD_UNZIP) += unzip.o
++obj-$(CONFIG_CMD_VIRTIO) += virtio.o
++obj-$(CONFIG_CMD_WDT) += wdt.o
++obj-$(CONFIG_CMD_LZMADEC) += lzmadec.o
++obj-$(CONFIG_CMD_UFS) += ufs.o
++obj-$(CONFIG_CMD_USB) += usb.o disk.o
++obj-$(CONFIG_CMD_FASTBOOT) += fastboot.o
++obj-$(CONFIG_CMD_FS_UUID) += fs_uuid.o
++
++obj-$(CONFIG_CMD_USB_MASS_STORAGE) += usb_mass_storage.o
++obj-$(CONFIG_CMD_USB_SDP) += usb_gadget_sdp.o
++obj-$(CONFIG_CMD_THOR_DOWNLOAD) += thordown.o
++obj-$(CONFIG_CMD_XIMG) += ximg.o
++obj-$(CONFIG_CMD_YAFFS2) += yaffs2.o
++obj-$(CONFIG_CMD_SPL) += spl.o
++obj-$(CONFIG_CMD_W1) += w1.o
++obj-$(CONFIG_CMD_ZIP) += zip.o
++obj-$(CONFIG_CMD_ZFS) += zfs.o
++
++obj-$(CONFIG_CMD_DFU) += dfu.o
++obj-$(CONFIG_CMD_GPT) += gpt.o
++obj-$(CONFIG_CMD_MBR) += mbr.o
++obj-$(CONFIG_CMD_ETHSW) += ethsw.o
++obj-$(CONFIG_CMD_AXI) += axi.o
++obj-$(CONFIG_CMD_PVBLOCK) += pvblock.o
++
++# Power
++obj-$(CONFIG_CMD_PMIC) += pmic.o
++obj-$(CONFIG_CMD_REGULATOR) += regulator.o
++
++obj-$(CONFIG_CMD_BLOB) += blob.o
++
++# Android Verified Boot 2.0
++obj-$(CONFIG_CMD_AVB) += avb.o
++
++# Foundries.IO SCP03
++obj-$(CONFIG_CMD_SCP03) += scp03.o
++
++obj-$(CONFIG_ARM) += arm/
++obj-$(CONFIG_RISCV) += riscv/
++obj-$(CONFIG_SANDBOX) += sandbox/
++obj-$(CONFIG_X86) += x86/
++
++obj-$(CONFIG_ARCH_MVEBU) += mvebu/
++endif # !CONFIG_SPL_BUILD
++
++obj-$(CONFIG_$(SPL_)CMD_TLV_EEPROM) += tlv_eeprom.o
++
++# core command
++obj-y += nvedit.o
++
++obj-$(CONFIG_CMD_BCM_EXT_UTILS) += broadcom/
++
++obj-$(CONFIG_TI_COMMON_CMD_OPTIONS) += ti/
++
++filechk_data_gz = (echo "static const char data_gz[] ="; cat $< | scripts/bin2c; echo ";")
++
++filechk_data_size = \
++	(echo "static const size_t data_size = "; \
++	cat $< | wc -c; echo ";")
++
++# "config" command
++$(obj)/config.o: $(obj)/config_data_gz.h $(obj)/config_data_size.h
++
++targets += config_data.gz
++$(obj)/config_data.gz: $(KCONFIG_CONFIG) FORCE
++	$(call if_changed,gzip)
++
++targets += config_data_gz.h
++$(obj)/config_data_gz.h: $(obj)/config_data.gz FORCE
++	$(call filechk,data_gz)
++
++targets += config_data_size.h
++$(obj)/config_data_size.h: $(KCONFIG_CONFIG) FORCE
++	$(call filechk,data_size)
++
++# "license" command
++$(obj)/license.o: $(obj)/license_data_gz.h $(obj)/license_data_size.h
++
++targets += license_data.gz
++$(obj)/license_data.gz: $(srctree)/Licenses/gpl-2.0.txt FORCE
++	$(call if_changed,gzip)
++
++targets += license_data_gz.h
++$(obj)/license_data_gz.h: $(obj)/license_data.gz FORCE
++	$(call filechk,data_gz)
++
++targets += license_data_size.h
++$(obj)/license_data_size.h: $(srctree)/Licenses/gpl-2.0.txt FORCE
++	$(call filechk,data_size)
++
++CFLAGS_ethsw.o := -Wno-enum-conversion
+--- a/cmd/pwrled.c
++++ b/cmd/pwrled.c
+@@ -0,0 +1,45 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Control the power LED from the command line, e.g. from a burn-in script.
++ */
++
++#include <common.h>
++#include <command.h>
++#include <pwr_led.h>
++#include <vsprintf.h>
++
++static int do_pwrled(struct cmd_tbl *cmdtp, int flag, int argc,
++		     char *const argv[])
++{
++	ulong period = 0;
++
++	if (argc < 2)
++		return CMD_RET_USAGE;
++
++	if (!strcmp(argv[1], "on")) {
++		pwr_led_blink_stop();
++		pwr_led_set(true);
++	} else if (!strcmp(argv[1], "off")) {
++		pwr_led_blink_stop();
++		pwr_led_set(false);
++	} else if (!strcmp(argv[1], "blink")) {
++		if (argc > 2)
++			period = dectoul(argv[2], NULL);
++		pwr_led_blink_start(period);
++	} else if (!strcmp(argv[1], "stop")) {
++		pwr_led_blink_stop();
++	} else {
++		return CMD_RET_USAGE;
++	}
++
++	return CMD_RET_SUCCESS;
++}
++
++U_BOOT_CMD(
++	pwrled, 3, 0, do_pwrled,
++	"control the power LED",
++	"on               - switch the power LED on\n"
++	"pwrled off              - switch the power LED off\n"
++	"pwrled blink [period]   - blink while flashing, period in ms\n"
++	"pwrled stop             - stop blinking and switch the LED off"
++);
+--- a/configs/leipzig_defconfig
++++ b/configs/leipzig_defconfig
+@@ -0,0 +1,113 @@
++CONFIG_ARM=y
++CONFIG_ARCH_VATICS=y
++CONFIG_SYS_TEXT_BASE=0x2000
++CONFIG_SYS_MALLOC_F_LEN=0x2000
++CONFIG_NR_DRAM_BANKS=1
++CONFIG_ENV_SIZE=0x10000
++CONFIG_ENV_OFFSET=0x140000
++CONFIG_ENV_SECT_SIZE=0x10000
++CONFIG_DM_GPIO=y
++CONFIG_DEFAULT_DEVICE_TREE="leipzig"
++CONFIG_VATICS_LEIPZIG=y
++CONFIG_TARGET_LEIPZIG_EVM=y
++CONFIG_PWR_LED_BLINK=y
++# CONFIG_ANDROID_BOOT_IMAGE is not set
++CONFIG_USE_BOOTCOMMAND=y
++CONFIG_BOOTCOMMAND="setenv fastboot_bootcmd 'echo ok';fastboot -l 0x0 usb 0;source 0x200"
++CONFIG_LOGLEVEL=6
++CONFIG_MISC_INIT_R=y
++CONFIG_CMD_CONFIG=y
++CONFIG_CMD_NVEDIT_LOAD=y
++CONFIG_CMD_NVEDIT_SELECT=y
++CONFIG_CMD_DM=y
++CONFIG_CMD_PWR_LED=y
++CONFIG_CMD_GPT=y
++CONFIG_CMD_GPT_RENAME=y
++CONFIG_CMD_I2C=y
++CONFIG_CMD_MMC=y
++CONFIG_CMD_MTD=y
++CONFIG_CMD_NAND=y
++CONFIG_CMD_PART=y
++CONFIG_CMD_USB=y
++# CONFIG_CMD_BOOTP is not set
++CONFIG_CMD_PING=y
++CONFIG_CMD_CACHE=y
++CONFIG_CMD_SMC=y
++CONFIG_CMD_FAT=y
++CONFIG_CMD_MTDPARTS=y
++# CONFIG_DOS_PARTITION is not set
++CONFIG_ENV_IS_NOWHERE=y
++CONFIG_ENV_IS_IN_FAT=y
++CONFIG_ENV_IS_IN_MMC=y
++CONFIG_ENV_IS_IN_NAND=y
++CONFIG_ENV_IS_IN_SPI_FLASH=y
++CONFIG_ENV_SECT_SIZE_AUTO=y
++CONFIG_USE_ENV_SPI_BUS=y
++CONFIG_ENV_SPI_BUS=1
++CONFIG_USE_ENV_SPI_CS=y
++CONFIG_ENV_SPI_CS=0
++CONFIG_USE_ENV_SPI_MAX_HZ=y
++CONFIG_ENV_SPI_MAX_HZ=25000000
++CONFIG_USE_ENV_SPI_MODE=y
++CONFIG_ENV_SPI_MODE=0x3
++CONFIG_ENV_FAT_DEVICE_AND_PART="0:0"
++CONFIG_ENV_ADDR=0x140000
++CONFIG_REGMAP=y
++CONFIG_SYSCON=y
++CONFIG_CLK=y
++CONFIG_CLK_CCF=y
++CONFIG_DMA=y
++CONFIG_VATICS_PDMA=y
++CONFIG_USB_FUNCTION_FASTBOOT=y
++CONFIG_FASTBOOT_BUF_ADDR=0x0
++CONFIG_FASTBOOT_FLASH=y
++CONFIG_FASTBOOT_FLASH_NAND=y
++CONFIG_VPL_GPIO=y
++CONFIG_DM_I2C=y
++CONFIG_SYS_I2C_DW=y
++CONFIG_MISC=y
++CONFIG_SUPPORT_EMMC_BOOT=y
++CONFIG_MMC_SDHCI=y
++CONFIG_MMC_SDHCI_ADMA=y
++CONFIG_MMC_SDHCI_VATICS=y
++CONFIG_MTD=y
++CONFIG_DM_MTD=y
++CONFIG_MTD_RAW_NAND=y
++CONFIG_MTD_SPI_NAND=y
++CONFIG_DM_SPI_FLASH=y
++CONFIG_SF_DEFAULT_MODE=0x3
++CONFIG_SF_DEFAULT_SPEED=25000000
++CONFIG_SPI_FLASH_GIGADEVICE=y
++CONFIG_SPI_FLASH_MACRONIX=y
++CONFIG_SPI_FLASH_WINBOND=y
++CONFIG_PHY_REALTEK=y
++CONFIG_DM_ETH=y
++CONFIG_DWC_ETH_QOS=y
++CONFIG_RGMII=y
++CONFIG_MII=y
++CONFIG_PHY=y
++CONFIG_PHY_VATICS_LEIPZIG_USB3=y
++CONFIG_PHY_VATICS_LEIPZIG_USB2=y
++CONFIG_PINCTRL=y
++CONFIG_PINCONF=y
++CONFIG_DM_SERIAL=y
++CONFIG_SYS_NS16550=y
++CONFIG_SPI=y
++CONFIG_DM_SPI=y
++CONFIG_DESIGNWARE_SPI=y
++CONFIG_SYSRESET=y
++CONFIG_SYSRESET_WATCHDOG=y
++CONFIG_USB=y
++CONFIG_DM_USB_GADGET=y
++CONFIG_USB_XHCI_HCD=y
++CONFIG_USB_XHCI_DWC3=y
++CONFIG_USB_XHCI_DWC3_OF_SIMPLE=y
++CONFIG_USB_DWC3=y
++CONFIG_USB_DWC3_GENERIC=y
++CONFIG_USB_HOST_ETHER=y
++CONFIG_USB_ETHER_ASIX=y
++CONFIG_USB_ETHER_ASIX88179=y
++CONFIG_USB_GADGET=y
++CONFIG_USB_GADGET_VENDOR_NUM=0x3231
++CONFIG_USB_GADGET_PRODUCT_NUM=0x0730
++# CONFIG_WATCHDOG_AUTOSTART is not set
+--- a/board/vatics/leipzig/Kconfig
++++ b/board/vatics/leipzig/Kconfig
+@@ -0,0 +1,33 @@
++if VATICS_LEIPZIG
++
++config SYS_BOARD
++	default "leipzig"
++
++config SYS_VENDOR
++        default "vatics"
++
++config SYS_CONFIG_NAME
++        string "Board configuration name"
++        default "vatics_leipzig"
++        help
++          This option contains information about board configuration name.
++          Based on this option include/configs/<CONFIG_SYS_CONFIG_NAME>.h header
++          will be used for board configuration.
++
++config PWR_LED_BLINK
++	bool "Blink the power LED while flashing"
++	depends on DM_GPIO
++	help
++	  Blink the LED described by the "pwr-led-gpios" property of the
++	  /config device tree node while an image is downloaded and written
++	  to the flash from U-Boot.
++
++config PWR_LED_BLINK_PERIOD_MS
++	int "Power LED blink period in ms"
++	depends on PWR_LED_BLINK
++	default 1000
++	help
++	  Duration of one on/off cycle of the power LED, in milliseconds.
++
++endif
++
+--- a/board/vatics/leipzig/Makefile
++++ b/board/vatics/leipzig/Makefile
+@@ -0,0 +1,5 @@
++# SPDX-License-Identifier: GPL-2.0
++
++obj-y	+= leipzig.o
++obj-$(CONFIG_PWR_LED_BLINK)	+= pwr_led.o
++
+--- a/board/vatics/leipzig/pwr_led.c
++++ b/board/vatics/leipzig/pwr_led.c
+@@ -0,0 +1,75 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Power LED blinking during flash programming.
++ */
++
++#include <common.h>
++#include <dm.h>
++#include <pwr_led.h>
++#include <asm/gpio.h>
++#include <dm/ofnode.h>
++
++static struct gpio_desc pwr_led;
++static bool pwr_led_available;
++static bool pwr_led_on;
++static bool blinking;
++static ulong blink_period;
++static ulong blink_last;
++
++static int pwr_led_get(void)
++{
++	static bool probed;
++	ofnode node;
++
++	if (!probed) {
++		probed = true;
++
++		node = ofnode_path("/config");
++		if (ofnode_valid(node) &&
++		    !gpio_request_by_name_nodev(node, "pwr-led-gpios", 0,
++						&pwr_led, GPIOD_IS_OUT))
++			pwr_led_available = true;
++		else
++			printf("pwr-led: no pwr-led-gpios in device tree\n");
++	}
++
++	return pwr_led_available ? 0 : -ENODEV;
++}
++
++void pwr_led_set(bool on)
++{
++	if (pwr_led_get())
++		return;
++
++	pwr_led_on = on;
++	dm_gpio_set_value(&pwr_led, on);
++}
++
++void pwr_led_blink_start(ulong period_ms)
++{
++	if (pwr_led_get())
++		return;
++
++	blink_period = period_ms ? period_ms : CONFIG_PWR_LED_BLINK_PERIOD_MS;
++	blink_last = get_timer(0);
++	blinking = true;
++	pwr_led_set(true);
++}
++
++void pwr_led_blink_stop(void)
++{
++	if (!blinking)
++		return;
++
++	blinking = false;
++	pwr_led_set(false);
++}
++
++void pwr_led_blink_tick(void)
++{
++	if (!blinking || get_timer(blink_last) < blink_period / 2)
++		return;
++
++	blink_last = get_timer(0);
++	pwr_led_set(!pwr_led_on);
++}
+--- a/drivers/mmc/mmc.c
++++ b/drivers/mmc/mmc.c
+@@ -0,0 +1,3137 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Copyright 2008, Freescale Semiconductor, Inc
++ * Copyright 2020 NXP
++ * Andy Fleming
++ *
++ * Based vaguely on the Linux code
++ */
++
++#include <config.h>
++#include <common.h>
++#include <blk.h>
++#include <command.h>
++#include <dm.h>
++#include <log.h>
++#include <dm/device-internal.h>
++#include <errno.h>
++#include <mmc.h>
++#include <part.h>
++#include <pwr_led.h>
++#include <linux/bitops.h>
++#include <linux/delay.h>
++#include <power/regulator.h>
++#include <malloc.h>
++#include <memalign.h>
++#include <linux/list.h>
++#include <div64.h>
++#include "mmc_private.h"
++
++#define DEFAULT_CMD6_TIMEOUT_MS  500
++
++static int mmc_set_signal_voltage(struct mmc *mmc, uint signal_voltage);
++
++#if !CONFIG_IS_ENABLED(DM_MMC)
++
++static int mmc_wait_dat0(struct mmc *mmc, int state, int timeout_us)
++{
++	return -ENOSYS;
++}
++
++__weak int board_mmc_getwp(struct mmc *mmc)
++{
++	return -1;
++}
++
++int mmc_getwp(struct mmc *mmc)
++{
++	int wp;
++
++	wp = board_mmc_getwp(mmc);
++
++	if (wp < 0) {
++		if (mmc->cfg->ops->getwp)
++			wp = mmc->cfg->ops->getwp(mmc);
++		else
++			wp = 0;
++	}
++
++	return wp;
++}
++
++__weak int board_mmc_getcd(struct mmc *mmc)
++{
++	return -1;
++}
++#endif
++
++#ifdef CONFIG_MMC_TRACE
++void mmmc_trace_before_send(struct mmc *mmc, struct mmc_cmd *cmd)
++{
++	printf("CMD_SEND:%d\n", cmd->cmdidx);
++	printf("\t\tARG\t\t\t 0x%08x\n", cmd->cmdarg);
++}
++
++void mmmc_trace_after_send(struct mmc *mmc, struct mmc_cmd *cmd, int ret)
++{
++	int i;
++	u8 *ptr;
++
++	if (ret) {
++		printf("\t\tRET\t\t\t %d\n", ret);
++	} else {
++		switch (cmd->resp_type) {
++		case MMC_RSP_NONE:
++			printf("\t\tMMC_RSP_NONE\n");
++			break;
++		case MMC_RSP_R1:
++			printf("\t\tMMC_RSP_R1,5,6,7 \t 0x%08x \n",
++				cmd->response[0]);
++			break;
++		case MMC_RSP_R1b:
++			printf("\t\tMMC_RSP_R1b\t\t 0x%08x \n",
++				cmd->response[0]);
++			break;
++		case MMC_RSP_R2:
++			printf("\t\tMMC_RSP_R2\t\t 0x%08x \n",
++				cmd->response[0]);
++			printf("\t\t          \t\t 0x%08x \n",
++				cmd->response[1]);
++			printf("\t\t          \t\t 0x%08x \n",
++				cmd->response[2]);
++			printf("\t\t          \t\t 0x%08x \n",
++				cmd->response[3]);
++			printf("\n");
++			printf("\t\t\t\t\tDUMPING DATA\n");
++			for (i = 0; i < 4; i++) {
++				int j;
++				printf("\t\t\t\t\t%03d - ", i*4);
++				ptr = (u8 *)&cmd->response[i];
++				ptr += 3;
++				for (j = 0; j < 4; j++)
++					printf("%02x ", *ptr--);
++				printf("\n");
++			}
++			break;
++		case MMC_RSP_R3:
++			printf("\t\tMMC_RSP_R3,4\t\t 0x%08x \n",
++				cmd->response[0]);
++			break;
++		default:
++			printf("\t\tERROR MMC rsp not supported\n");
++			break;
++		}
++	}
++}
++
++void mmc_trace_state(struct mmc *mmc, struct mmc_cmd *cmd)
++{
++	int status;
++
++	status = (cmd->response[0] & MMC_STATUS_CURR_STATE) >> 9;
++	printf("CURR STATE:%d\n", status);
++}
++#endif
++
++#if CONFIG_IS_ENABLED(MMC_VERBOSE) || defined(DEBUG)
++const char *mmc_mode_name(enum bus_mode mode)
++{
++	static const char *const names[] = {
++	      [MMC_LEGACY]	= "MMC legacy",
++	      [MMC_HS]		= "MMC High Speed (26MHz)",
++	      [SD_HS]		= "SD High Speed (50MHz)",
++	      [UHS_SDR12]	= "UHS SDR12 (25MHz)",
++	      [UHS_SDR25]	= "UHS SDR25 (50MHz)",
++	      [UHS_SDR50]	= "UHS SDR50 (100MHz)",
++	      [UHS_SDR104]	= "UHS SDR104 (208MHz)",
++	      [UHS_DDR50]	= "UHS DDR50 (50MHz)",
++	      [MMC_HS_52]	= "MMC High Speed (52MHz)",
++	      [MMC_DDR_52]	= "MMC DDR52 (52MHz)",
++	      [MMC_HS_200]	= "HS200 (200MHz)",
++	      [MMC_HS_400]	= "HS400 (200MHz)",
++	      [MMC_HS_400_ES]	= "HS400ES (200MHz)",
++	};
++
++	if (mode >= MMC_MODES_END)
++		return "Unknown mode";
++	else
++		return names[mode];
++}
++#endif
++
++static uint mmc_mode2freq(struct mmc *mmc, enum bus_mode mode)
++{
++	static const int freqs[] = {
++	      [MMC_LEGACY]	= 25000000,
++	      [MMC_HS]		= 26000000,
++	      [SD_HS]		= 50000000,
++	      [MMC_HS_52]	= 52000000,
++	      [MMC_DDR_52]	= 52000000,
++	      [UHS_SDR12]	= 25000000,
++	      [UHS_SDR25]	= 50000000,
++	      [UHS_SDR50]	= 100000000,
++	      [UHS_DDR50]	= 50000000,
++	      [UHS_SDR104]	= 208000000,
++	      [MMC_HS_200]	= 200000000,
++	      [MMC_HS_400]	= 200000000,
++	      [MMC_HS_400_ES]	= 200000000,
++	};
++
++	if (mode == MMC_LEGACY)
++		return mmc->legacy_speed;
++	else if (mode >= MMC_MODES_END)
++		return 0;
++	else
++		return freqs[mode];
++}
++
++static int mmc_select_mode(struct mmc *mmc, enum bus_mode mode)
++{
++	mmc->selected_mode = mode;
++	mmc->tran_speed = mmc_mode2freq(mmc, mode);
++	mmc->ddr_mode = mmc_is_mode_ddr(mode);
++	pr_debug("selecting mode %s (freq : %d MHz)\n", mmc_mode_name(mode),
++		 mmc->tran_speed / 1000000);
++	return 0;
++}
++
++#if !CONFIG_IS_ENABLED(DM_MMC)
++int mmc_send_cmd(struct mmc *mmc, struct mmc_cmd *cmd, struct mmc_data *data)
++{
++	int ret;
++
++	mmmc_trace_before_send(mmc, cmd);
++	ret = mmc->cfg->ops->send_cmd(mmc, cmd, data);
++	mmmc_trace_after_send(mmc, cmd, ret);
++
++	return ret;
++}
++#endif
++
++/**
++ * mmc_send_cmd_retry() - send a command to the mmc device, retrying on error
++ *
++ * @dev:	device to receive the command
++ * @cmd:	command to send
++ * @data:	additional data to send/receive
++ * @retries:	how many times to retry; mmc_send_cmd is always called at least
++ *              once
++ * @return 0 if ok, -ve on error
++ */
++static int mmc_send_cmd_retry(struct mmc *mmc, struct mmc_cmd *cmd,
++			      struct mmc_data *data, uint retries)
++{
++	int ret;
++
++	do {
++		ret = mmc_send_cmd(mmc, cmd, data);
++	} while (ret && retries--);
++
++	return ret;
++}
++
++/**
++ * mmc_send_cmd_quirks() - send a command to the mmc device, retrying if a
++ *                         specific quirk is enabled
++ *
++ * @dev:	device to receive the command
++ * @cmd:	command to send
++ * @data:	additional data to send/receive
++ * @quirk:	retry only if this quirk is enabled
++ * @retries:	how many times to retry; mmc_send_cmd is always called at least
++ *              once
++ * @return 0 if ok, -ve on error
++ */
++static int mmc_send_cmd_quirks(struct mmc *mmc, struct mmc_cmd *cmd,
++			       struct mmc_data *data, u32 quirk, uint retries)
++{
++	if (CONFIG_IS_ENABLED(MMC_QUIRKS) && mmc->quirks & quirk)
++		return mmc_send_cmd_retry(mmc, cmd, data, retries);
++	else
++		return mmc_send_cmd(mmc, cmd, data);
++}
++
++int mmc_send_status(struct mmc *mmc, unsigned int *status)
++{
++	struct mmc_cmd cmd;
++	int ret;
++
++	cmd.cmdidx = MMC_CMD_SEND_STATUS;
++	cmd.resp_type = MMC_RSP_R1;
++	if (!mmc_host_is_spi(mmc))
++		cmd.cmdarg = mmc->rca << 16;
++
++	ret = mmc_send_cmd_retry(mmc, &cmd, NULL, 4);
++	mmc_trace_state(mmc, &cmd);
++	if (!ret)
++		*status = cmd.response[0];
++
++	return ret;
++}
++
++int mmc_poll_for_busy(struct mmc *mmc, int timeout_ms)
++{
++	unsigned int status;
++	int err;
++
++	err = mmc_wait_dat0(mmc, 1, timeout_ms * 1000);
++	if (err != -ENOSYS)
++		return err;
++
++	while (1) {
++		err = mmc_send_status(mmc, &status);
++		if (err)
++			return err;
++
++		if ((status & MMC_STATUS_RDY_FOR_DATA) &&
++		    (status & MMC_STATUS_CURR_STATE) !=
++		     MMC_STATE_PRG)
++			break;
++
++		if (status & MMC_STATUS_MASK) {
++#if !defined(CONFIG_SPL_BUILD) || defined(CONFIG_SPL_LIBCOMMON_SUPPORT)
++			pr_err("Status Error: 0x%08x\n", status);
++#endif
++			return -ECOMM;
++		}
++
++		if (timeout_ms-- <= 0)
++			break;
++
++		udelay(1000);
++	}
++
++	if (timeout_ms <= 0) {
++#if !defined(CONFIG_SPL_BUILD) || defined(CONFIG_SPL_LIBCOMMON_SUPPORT)
++		pr_err("Timeout waiting card ready\n");
++#endif
++		return -ETIMEDOUT;
++	}
++
++	return 0;
++}
++
++int mmc_set_blocklen(struct mmc *mmc, int len)
++{
++	struct mmc_cmd cmd;
++
++	if (mmc->ddr_mode)
++		return 0;
++
++	cmd.cmdidx = MMC_CMD_SET_BLOCKLEN;
++	cmd.resp_type = MMC_RSP_R1;
++	cmd.cmdarg = len;
++
++	return mmc_send_cmd_quirks(mmc, &cmd, NULL,
++				   MMC_QUIRK_RETRY_SET_BLOCKLEN, 4);
++}
++
++#ifdef MMC_SUPPORTS_TUNING
++static const u8 tuning_blk_pattern_4bit[] = {
++	0xff, 0x0f, 0xff, 0x00, 0xff, 0xcc, 0xc3, 0xcc,
++	0xc3, 0x3c, 0xcc, 0xff, 0xfe, 0xff, 0xfe, 0xef,
++	0xff, 0xdf, 0xff, 0xdd, 0xff, 0xfb, 0xff, 0xfb,
++	0xbf, 0xff, 0x7f, 0xff, 0x77, 0xf7, 0xbd, 0xef,
++	0xff, 0xf0, 0xff, 0xf0, 0x0f, 0xfc, 0xcc, 0x3c,
++	0xcc, 0x33, 0xcc, 0xcf, 0xff, 0xef, 0xff, 0xee,
++	0xff, 0xfd, 0xff, 0xfd, 0xdf, 0xff, 0xbf, 0xff,
++	0xbb, 0xff, 0xf7, 0xff, 0xf7, 0x7f, 0x7b, 0xde,
++};
++
++static const u8 tuning_blk_pattern_8bit[] = {
++	0xff, 0xff, 0x00, 0xff, 0xff, 0xff, 0x00, 0x00,
++	0xff, 0xff, 0xcc, 0xcc, 0xcc, 0x33, 0xcc, 0xcc,
++	0xcc, 0x33, 0x33, 0xcc, 0xcc, 0xcc, 0xff, 0xff,
++	0xff, 0xee, 0xff, 0xff, 0xff, 0xee, 0xee, 0xff,
++	0xff, 0xff, 0xdd, 0xff, 0xff, 0xff, 0xdd, 0xdd,
++	0xff, 0xff, 0xff, 0xbb, 0xff, 0xff, 0xff, 0xbb,
++	0xbb, 0xff, 0xff, 0xff, 0x77, 0xff, 0xff, 0xff,
++	0x77, 0x77, 0xff, 0x77, 0xbb, 0xdd, 0xee, 0xff,
++	0xff, 0xff, 0xff, 0x00, 0xff, 0xff, 0xff, 0x00,
++	0x00, 0xff, 0xff, 0xcc, 0xcc, 0xcc, 0x33, 0xcc,
++	0xcc, 0xcc, 0x33, 0x33, 0xcc, 0xcc, 0xcc, 0xff,
++	0xff, 0xff, 0xee, 0xff, 0xff, 0xff, 0xee, 0xee,
++	0xff, 0xff, 0xff, 0xdd, 0xff, 0xff, 0xff, 0xdd,
++	0xdd, 0xff, 0xff, 0xff, 0xbb, 0xff, 0xff, 0xff,
++	0xbb, 0xbb, 0xff, 0xff, 0xff, 0x77, 0xff, 0xff,
++	0xff, 0x77, 0x77, 0xff, 0x77, 0xbb, 0xdd, 0xee,
++};
++
++int mmc_send_tuning(struct mmc *mmc, u32 opcode, int *cmd_error)
++{
++	struct mmc_cmd cmd;
++	struct mmc_data data;
++	const u8 *tuning_block_pattern;
++	int size, err;
++
++	if (mmc->bus_width == 8) {
++		tuning_block_pattern = tuning_blk_pattern_8bit;
++		size = sizeof(tuning_blk_pattern_8bit);
++	} else if (mmc->bus_width == 4) {
++		tuning_block_pattern = tuning_blk_pattern_4bit;
++		size = sizeof(tuning_blk_pattern_4bit);
++	} else {
++		return -EINVAL;
++	}
++
++	ALLOC_CACHE_ALIGN_BUFFER(u8, data_buf, size);
++
++	cmd.cmdidx = opcode;
++	cmd.cmdarg = 0;
++	cmd.resp_type = MMC_RSP_R1;
++
++	data.dest = (void *)data_buf;
++	data.blocks = 1;
++	data.blocksize = size;
++	data.flags = MMC_DATA_READ;
++
++	err = mmc_send_cmd(mmc, &cmd, &data);
++	if (err)
++		return err;
++
++	if (memcmp(data_buf, tuning_block_pattern, size))
++		return -EIO;
++
++	return 0;
++}
++#endif
++
++static int mmc_read_blocks(struct mmc *mmc, void *dst, lbaint_t start,
++			   lbaint_t blkcnt)
++{
++	struct mmc_cmd cmd;
++	struct mmc_data data;
++
++	if (blkcnt > 1)
++		cmd.cmdidx = MMC_CMD_READ_MULTIPLE_BLOCK;
++	else
++		cmd.cmdidx = MMC_CMD_READ_SINGLE_BLOCK;
++
++	if (mmc->high_capacity)
++		cmd.cmdarg = start;
++	else
++		cmd.cmdarg = start * mmc->read_bl_len;
++
++	cmd.resp_type = MMC_RSP_R1;
++
++	data.dest = dst;
++	data.blocks = blkcnt;
++	data.blocksize = mmc->read_bl_len;
++	data.flags = MMC_DATA_READ;
++
++	if (mmc_send_cmd(mmc, &cmd, &data))
++		return 0;
++
++	if (blkcnt > 1) {
++		cmd.cmdidx = MMC_CMD_STOP_TRANSMISSION;
++		cmd.cmdarg = 0;
++		cmd.resp_type = MMC_RSP_R1b;
++		if (mmc_send_cmd(mmc, &cmd, NULL)) {
++#if !defined(CONFIG_SPL_BUILD) || defined(CONFIG_SPL_LIBCOMMON_SUPPORT)
++			pr_err("mmc fail to send stop cmd\n");
++#endif
++			return 0;
++		}
++	}
++
++	return blkcnt;
++}
++
++#if !CONFIG_IS_ENABLED(DM_MMC)
++static int mmc_get_b_max(struct mmc *mmc, void *dst, lbaint_t blkcnt)
++{
++	if (mmc->cfg->ops->get_b_max)
++		return mmc->cfg->ops->get_b_max(mmc, dst, blkcnt);
++	else
++		return mmc->cfg->b_max;
++}
++#endif
++
++#if CONFIG_IS_ENABLED(BLK)
++ulong mmc_bread(struct udevice *dev, lbaint_t start, lbaint_t blkcnt, void *dst)
++#else
++ulong mmc_bread(struct blk_desc *block_dev, lbaint_t start, lbaint_t blkcnt,
++		void *dst)
++#endif
++{
++#if CONFIG_IS_ENABLED(BLK)
++	struct blk_desc *block_dev = dev_get_uclass_plat(dev);
++#endif
++	int dev_num = block_dev->devnum;
++	int err;
++	lbaint_t cur, blocks_todo = blkcnt;
++	uint b_max;
++
++	if (blkcnt == 0)
++		return 0;
++
++	struct mmc *mmc = find_mmc_device(dev_num);
++	if (!mmc)
++		return 0;
++
++	if (CONFIG_IS_ENABLED(MMC_TINY))
++		err = mmc_switch_part(mmc, block_dev->hwpart);
++	else
++		err = blk_dselect_hwpart(block_dev, block_dev->hwpart);
++
++	if (err < 0)
++		return 0;
++
++	if ((start + blkcnt) > block_dev->lba) {
++#if !defined(CONFIG_SPL_BUILD) || defined(CONFIG_SPL_LIBCOMMON_SUPPORT)
++		pr_err("MMC: block number 0x" LBAF " exceeds max(0x" LBAF ")\n",
++		       start + blkcnt, block_dev->lba);
++#endif
++		return 0;
++	}
++
++	if (mmc_set_blocklen(mmc, mmc->read_bl_len)) {
++		pr_debug("%s: Failed to set blocklen\n", __func__);
++		return 0;
++	}
++
++	b_max = mmc_get_b_max(mmc, dst, blkcnt);
++
++	do {
++		pwr_led_blink_tick();
++		cur = (blocks_todo > b_max) ? b_max : blocks_todo;
++		if (mmc_read_blocks(mmc, dst, start, cur) != cur) {
++			pr_debug("%s: Failed to read blocks\n", __func__);
++			return 0;
++		}
++		blocks_todo -= cur;
++		start += cur;
++		dst += cur * mmc->read_bl_len;
++	} while (blocks_todo > 0);
++
++	return blkcnt;
++}
++
++static int mmc_go_idle(struct mmc *mmc)
++{
++	struct mmc_cmd cmd;
++	int err;
++
++	udelay(1000);
++
++	cmd.cmdidx = MMC_CMD_GO_IDLE_STATE;
++	cmd.cmdarg = 0;
++	cmd.resp_type = MMC_RSP_NONE;
++
++	err = mmc_send_cmd(mmc, &cmd, NULL);
++
++	if (err)
++		return err;
++
++	udelay(2000);
++
++	return 0;
++}
++
++#if CONFIG_IS_ENABLED(MMC_UHS_SUPPORT)
++static int mmc_switch_voltage(struct mmc *mmc, int signal_voltage)
++{
++	struct mmc_cmd cmd;
++	int err = 0;
++
++	/*
++	 * Send CMD11 only if the request is to switch the card to
++	 * 1.8V signalling.
++	 */
++	if (signal_voltage == MMC_SIGNAL_VOLTAGE_330)
++		return mmc_set_signal_voltage(mmc, signal_voltage);
++
++	cmd.cmdidx = SD_CMD_SWITCH_UHS18V;
++	cmd.cmdarg = 0;
++	cmd.resp_type = MMC_RSP_R1;
++
++	err = mmc_send_cmd(mmc, &cmd, NULL);
++	if (err)
++		return err;
++
++	if (!mmc_host_is_spi(mmc) && (cmd.response[0] & MMC_STATUS_ERROR))
++		return -EIO;
++
++	/*
++	 * The card should drive cmd and dat[0:3] low immediately
++	 * after the response of cmd11, but wait 100 us to be sure
++	 */
++	err = mmc_wait_dat0(mmc, 0, 100);
++	if (err == -ENOSYS)
++		udelay(100);
++	else if (err)
++		return -ETIMEDOUT;
++
++	/*
++	 * During a signal voltage level switch, the clock must be gated
++	 * for 5 ms according to the SD spec
++	 */
++	mmc_set_clock(mmc, mmc->clock, MMC_CLK_DISABLE);
++
++	err = mmc_set_signal_voltage(mmc, signal_voltage);
++	if (err)
++		return err;
++
++	/* Keep clock gated for at least 10 ms, though spec only says 5 ms */
++	mdelay(10);
++	mmc_set_clock(mmc, mmc->clock, MMC_CLK_ENABLE);
++
++	/*
++	 * Failure to switch is indicated by the card holding
++	 * dat[0:3] low. Wait for at least 1 ms according to spec
++	 */
++	err = mmc_wait_dat0(mmc, 1, 1000);
++	if (err == -ENOSYS)
++		udelay(1000);
++	else if (err)
++		return -ETIMEDOUT;
++
++	return 0;
++}
++#endif
++
++static int sd_send_op_cond(struct mmc *mmc, bool uhs_en)
++{
++	int timeout = 1000;
++	int err;
++	struct mmc_cmd cmd;
++
++	while (1) {
++		cmd.cmdidx = MMC_CMD_APP_CMD;
++		cmd.resp_type = MMC_RSP_R1;
++		cmd.cmdarg = 0;
++
++		err = mmc_send_cmd(mmc, &cmd, NULL);
++
++		if (err)
++			return err;
++
++		cmd.cmdidx = SD_CMD_APP_SEND_OP_COND;
++		cmd.resp_type = MMC_RSP_R3;
++
++		/*
++		 * Most cards do not answer if some reserved bits
++		 * in the ocr are set. However, Some controller
++		 * can set bit 7 (reserved for low voltages), but
++		 * how to manage low voltages SD card is not yet
++		 * specified.
++		 */
++		cmd.cmdarg = mmc_host_is_spi(mmc) ? 0 :
++			(mmc->cfg->voltages & 0xff8000);
++
++		if (mmc->version == SD_VERSION_2)
++			cmd.cmdarg |= OCR_HCS;
++
++		if (uhs_en)
++			cmd.cmdarg |= OCR_S18R;
++
++		err = mmc_send_cmd(mmc, &cmd, NULL);
++
++		if (err)
++			return err;
++
++		if (cmd.response[0] & OCR_BUSY)
++			break;
++
++		if (timeout-- <= 0)
++			return -EOPNOTSUPP;
++
++		udelay(1000);
++	}
++
++	if (mmc->version != SD_VERSION_2)
++		mmc->version = SD_VERSION_1_0;
++
++	if (mmc_host_is_spi(mmc)) { /* read OCR for spi */
++		cmd.cmdidx = MMC_CMD_SPI_READ_OCR;
++		cmd.resp_type = MMC_RSP_R3;
++		cmd.cmdarg = 0;
++
++		err = mmc_send_cmd(mmc, &cmd, NULL);
++
++		if (err)
++			return err;
++	}
++
++	mmc->ocr = cmd.response[0];
++
++#if CONFIG_IS_ENABLED(MMC_UHS_SUPPORT)
++	if (uhs_en && !(mmc_host_is_spi(mmc)) && (cmd.response[0] & 0x41000000)
++	    == 0x41000000) {
++		err = mmc_switch_voltage(mmc, MMC_SIGNAL_VOLTAGE_180);
++		if (err)
++			return err;
++	}
++#endif
++
++	mmc->high_capacity = ((mmc->ocr & OCR_HCS) == OCR_HCS);
++	mmc->rca = 0;
++
++	return 0;
++}
++
++static int mmc_send_op_cond_iter(struct mmc *mmc, int use_arg)
++{
++	struct mmc_cmd cmd;
++	int err;
++
++	cmd.cmdidx = MMC_CMD_SEND_OP_COND;
++	cmd.resp_type = MMC_RSP_R3;
++	cmd.cmdarg = 0;
++	if (use_arg && !mmc_host_is_spi(mmc))
++		cmd.cmdarg = OCR_HCS |
++			(mmc->cfg->voltages &
++			(mmc->ocr & OCR_VOLTAGE_MASK)) |
++			(mmc->ocr & OCR_ACCESS_MODE);
++
++	err = mmc_send_cmd(mmc, &cmd, NULL);
++	if (err)
++		return err;
++	mmc->ocr = cmd.response[0];
++	return 0;
++}
++
++static int mmc_send_op_cond(struct mmc *mmc)
++{
++	int err, i;
++	int timeout = 1000;
++	uint start;
++
++	/* Some cards seem to need this */
++	mmc_go_idle(mmc);
++
++	start = get_timer(0);
++ 	/* Asking to the card its capabilities */
++	for (i = 0; ; i++) {
++		err = mmc_send_op_cond_iter(mmc, i != 0);
++		if (err)
++			return err;
++
++		/* exit if not busy (flag seems to be inverted) */
++		if (mmc->ocr & OCR_BUSY)
++			break;
++
++		if (get_timer(start) > timeout)
++			return -ETIMEDOUT;
++		udelay(100);
++	}
++	mmc->op_cond_pending = 1;
++	return 0;
++}
++
++static int mmc_complete_op_cond(struct mmc *mmc)
++{
++	struct mmc_cmd cmd;
++	int timeout = 1000;
++	ulong start;
++	int err;
++
++	mmc->op_cond_pending = 0;
++	if (!(mmc->ocr & OCR_BUSY)) {
++		/* Some cards seem to need this */
++		mmc_go_idle(mmc);
++
++		start = get_timer(0);
++		while (1) {
++			err = mmc_send_op_cond_iter(mmc, 1);
++			if (err)
++				return err;
++			if (mmc->ocr & OCR_BUSY)
++				break;
++			if (get_timer(start) > timeout)
++				return -EOPNOTSUPP;
++			udelay(100);
++		}
++	}
++
++	if (mmc_host_is_spi(mmc)) { /* read OCR for spi */
++		cmd.cmdidx = MMC_CMD_SPI_READ_OCR;
++		cmd.resp_type = MMC_RSP_R3;
++		cmd.cmdarg = 0;
++
++		err = mmc_send_cmd(mmc, &cmd, NULL);
++
++		if (err)
++			return err;
++
++		mmc->ocr = cmd.response[0];
++	}
++
++	mmc->version = MMC_VERSION_UNKNOWN;
++
++	mmc->high_capacity = ((mmc->ocr & OCR_HCS) == OCR_HCS);
++	mmc->rca = 1;
++
++	return 0;
++}
++
++
++int mmc_send_ext_csd(struct mmc *mmc, u8 *ext_csd)
++{
++	struct mmc_cmd cmd;
++	struct mmc_data data;
++	int err;
++
++	/* Get the Card Status Register */
++	cmd.cmdidx = MMC_CMD_SEND_EXT_CSD;
++	cmd.resp_type = MMC_RSP_R1;
++	cmd.cmdarg = 0;
++
++	data.dest = (char *)ext_csd;
++	data.blocks = 1;
++	data.blocksize = MMC_MAX_BLOCK_LEN;
++	data.flags = MMC_DATA_READ;
++
++	err = mmc_send_cmd(mmc, &cmd, &data);
++
++	return err;
++}
++
++static int __mmc_switch(struct mmc *mmc, u8 set, u8 index, u8 value,
++			bool send_status)
++{
++	unsigned int status, start;
++	struct mmc_cmd cmd;
++	int timeout_ms = DEFAULT_CMD6_TIMEOUT_MS;
++	bool is_part_switch = (set == EXT_CSD_CMD_SET_NORMAL) &&
++			      (index == EXT_CSD_PART_CONF);
++	int ret;
++
++	if (mmc->gen_cmd6_time)
++		timeout_ms = mmc->gen_cmd6_time * 10;
++
++	if (is_part_switch  && mmc->part_switch_time)
++		timeout_ms = mmc->part_switch_time * 10;
++
++	cmd.cmdidx = MMC_CMD_SWITCH;
++	cmd.resp_type = MMC_RSP_R1b;
++	cmd.cmdarg = (MMC_SWITCH_MODE_WRITE_BYTE << 24) |
++				 (index << 16) |
++				 (value << 8);
++
++	ret = mmc_send_cmd_retry(mmc, &cmd, NULL, 3);
++	if (ret)
++		return ret;
++
++	start = get_timer(0);
++
++	/* poll dat0 for rdy/buys status */
++	ret = mmc_wait_dat0(mmc, 1, timeout_ms * 1000);
++	if (ret && ret != -ENOSYS)
++		return ret;
++
++	/*
++	 * In cases when not allowed to poll by using CMD13 or because we aren't
++	 * capable of polling by using mmc_wait_dat0, then rely on waiting the
++	 * stated timeout to be sufficient.
++	 */
++	if (ret == -ENOSYS || !send_status) {
++		mdelay(timeout_ms);
++		return 0;
++	}
++
++	/* Finally wait until the card is ready or indicates a failure
++	 * to switch. It doesn't hurt to use CMD13 here even if send_status
++	 * is false, because by now (after 'timeout_ms' ms) the bus should be
++	 * reliable.
++	 */
++	do {
++		ret = mmc_send_status(mmc, &status);
++
++		if (!ret && (status & MMC_STATUS_SWITCH_ERROR)) {
++			pr_debug("switch failed %d/%d/0x%x !\n", set, index,
++				 value);
++			return -EIO;
++		}
++		if (!ret && (status & MMC_STATUS_RDY_FOR_DATA) &&
++		    (status & MMC_STATUS_CURR_STATE) == MMC_STATE_TRANS)
++			return 0;
++		udelay(100);
++	} while (get_timer(start) < timeout_ms);
++
++	return -ETIMEDOUT;
++}
++
++int mmc_switch(struct mmc *mmc, u8 set, u8 index, u8 value)
++{
++	return __mmc_switch(mmc, set, index, value, true);
++}
++
++int mmc_boot_wp(struct mmc *mmc)
++{
++	return mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL, EXT_CSD_BOOT_WP, 1);
++}
++
++#if !CONFIG_IS_ENABLED(MMC_TINY)
++static int mmc_set_card_speed(struct mmc *mmc, enum bus_mode mode,
++			      bool hsdowngrade)
++{
++	int err;
++	int speed_bits;
++
++	ALLOC_CACHE_ALIGN_BUFFER(u8, test_csd, MMC_MAX_BLOCK_LEN);
++
++	switch (mode) {
++	case MMC_HS:
++	case MMC_HS_52:
++	case MMC_DDR_52:
++		speed_bits = EXT_CSD_TIMING_HS;
++		break;
++#if CONFIG_IS_ENABLED(MMC_HS200_SUPPORT)
++	case MMC_HS_200:
++		speed_bits = EXT_CSD_TIMING_HS200;
++		break;
++#endif
++#if CONFIG_IS_ENABLED(MMC_HS400_SUPPORT)
++	case MMC_HS_400:
++		speed_bits = EXT_CSD_TIMING_HS400;
++		break;
++#endif
++#if CONFIG_IS_ENABLED(MMC_HS400_ES_SUPPORT)
++	case MMC_HS_400_ES:
++		speed_bits = EXT_CSD_TIMING_HS400;
++		break;
++#endif
++	case MMC_LEGACY:
++		speed_bits = EXT_CSD_TIMING_LEGACY;
++		break;
++	default:
++		return -EINVAL;
++	}
++
++	err = __mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL, EXT_CSD_HS_TIMING,
++			   speed_bits, !hsdowngrade);
++	if (err)
++		return err;
++
++#if CONFIG_IS_ENABLED(MMC_HS200_SUPPORT) || \
++    CONFIG_IS_ENABLED(MMC_HS400_SUPPORT)
++	/*
++	 * In case the eMMC is in HS200/HS400 mode and we are downgrading
++	 * to HS mode, the card clock are still running much faster than
++	 * the supported HS mode clock, so we can not reliably read out
++	 * Extended CSD. Reconfigure the controller to run at HS mode.
++	 */
++	if (hsdowngrade) {
++		mmc_select_mode(mmc, MMC_HS);
++		mmc_set_clock(mmc, mmc_mode2freq(mmc, MMC_HS), false);
++	}
++#endif
++
++	if ((mode == MMC_HS) || (mode == MMC_HS_52)) {
++		/* Now check to see that it worked */
++		err = mmc_send_ext_csd(mmc, test_csd);
++		if (err)
++			return err;
++
++		/* No high-speed support */
++		if (!test_csd[EXT_CSD_HS_TIMING])
++			return -ENOTSUPP;
++	}
++
++	return 0;
++}
++
++static int mmc_get_capabilities(struct mmc *mmc)
++{
++	u8 *ext_csd = mmc->ext_csd;
++	char cardtype;
++
++	mmc->card_caps = MMC_MODE_1BIT | MMC_CAP(MMC_LEGACY);
++
++	if (mmc_host_is_spi(mmc))
++		return 0;
++
++	/* Only version 4 supports high-speed */
++	if (mmc->version < MMC_VERSION_4)
++		return 0;
++
++	if (!ext_csd) {
++		pr_err("No ext_csd found!\n"); /* this should enver happen */
++		return -ENOTSUPP;
++	}
++
++	mmc->card_caps |= MMC_MODE_4BIT | MMC_MODE_8BIT;
++
++	cardtype = ext_csd[EXT_CSD_CARD_TYPE];
++	mmc->cardtype = cardtype;
++
++#if CONFIG_IS_ENABLED(MMC_HS200_SUPPORT)
++	if (cardtype & (EXT_CSD_CARD_TYPE_HS200_1_2V |
++			EXT_CSD_CARD_TYPE_HS200_1_8V)) {
++		mmc->card_caps |= MMC_MODE_HS200;
++	}
++#endif
++#if CONFIG_IS_ENABLED(MMC_HS400_SUPPORT) || \
++	CONFIG_IS_ENABLED(MMC_HS400_ES_SUPPORT)
++	if (cardtype & (EXT_CSD_CARD_TYPE_HS400_1_2V |
++			EXT_CSD_CARD_TYPE_HS400_1_8V)) {
++		mmc->card_caps |= MMC_MODE_HS400;
++	}
++#endif
++	if (cardtype & EXT_CSD_CARD_TYPE_52) {
++		if (cardtype & EXT_CSD_CARD_TYPE_DDR_52)
++			mmc->card_caps |= MMC_MODE_DDR_52MHz;
++		mmc->card_caps |= MMC_MODE_HS_52MHz;
++	}
++	if (cardtype & EXT_CSD_CARD_TYPE_26)
++		mmc->card_caps |= MMC_MODE_HS;
++
++#if CONFIG_IS_ENABLED(MMC_HS400_ES_SUPPORT)
++	if (ext_csd[EXT_CSD_STROBE_SUPPORT] &&
++	    (mmc->card_caps & MMC_MODE_HS400)) {
++		mmc->card_caps |= MMC_MODE_HS400_ES;
++	}
++#endif
++
++	return 0;
++}
++#endif
++
++static int mmc_set_capacity(struct mmc *mmc, int part_num)
++{
++	switch (part_num) {
++	case 0:
++		mmc->capacity = mmc->capacity_user;
++		break;
++	case 1:
++	case 2:
++		mmc->capacity = mmc->capacity_boot;
++		break;
++	case 3:
++		mmc->capacity = mmc->capacity_rpmb;
++		break;
++	case 4:
++	case 5:
++	case 6:
++	case 7:
++		mmc->capacity = mmc->capacity_gp[part_num - 4];
++		break;
++	default:
++		return -1;
++	}
++
++	mmc_get_blk_desc(mmc)->lba = lldiv(mmc->capacity, mmc->read_bl_len);
++
++	return 0;
++}
++
++int mmc_switch_part(struct mmc *mmc, unsigned int part_num)
++{
++	int ret;
++	int retry = 3;
++
++	do {
++		ret = mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL,
++				 EXT_CSD_PART_CONF,
++				 (mmc->part_config & ~PART_ACCESS_MASK)
++				 | (part_num & PART_ACCESS_MASK));
++	} while (ret && retry--);
++
++	/*
++	 * Set the capacity if the switch succeeded or was intended
++	 * to return to representing the raw device.
++	 */
++	if ((ret == 0) || ((ret == -ENODEV) && (part_num == 0))) {
++		ret = mmc_set_capacity(mmc, part_num);
++		mmc_get_blk_desc(mmc)->hwpart = part_num;
++	}
++
++	return ret;
++}
++
++#if CONFIG_IS_ENABLED(MMC_HW_PARTITIONING)
++int mmc_hwpart_config(struct mmc *mmc,
++		      const struct mmc_hwpart_conf *conf,
++		      enum mmc_hwpart_conf_mode mode)
++{
++	u8 part_attrs = 0;
++	u32 enh_size_mult;
++	u32 enh_start_addr;
++	u32 gp_size_mult[4];
++	u32 max_enh_size_mult;
++	u32 tot_enh_size_mult = 0;
++	u8 wr_rel_set;
++	int i, pidx, err;
++	ALLOC_CACHE_ALIGN_BUFFER(u8, ext_csd, MMC_MAX_BLOCK_LEN);
++
++	if (mode < MMC_HWPART_CONF_CHECK || mode > MMC_HWPART_CONF_COMPLETE)
++		return -EINVAL;
++
++	if (IS_SD(mmc) || (mmc->version < MMC_VERSION_4_41)) {
++		pr_err("eMMC >= 4.4 required for enhanced user data area\n");
++		return -EMEDIUMTYPE;
++	}
++
++	if (!(mmc->part_support & PART_SUPPORT)) {
++		pr_err("Card does not support partitioning\n");
++		return -EMEDIUMTYPE;
++	}
++
++	if (!mmc->hc_wp_grp_size) {
++		pr_err("Card does not define HC WP group size\n");
++		return -EMEDIUMTYPE;
++	}
++
++	/* check partition alignment and total enhanced size */
++	if (conf->user.enh_size) {
++		if (conf->user.enh_size % mmc->hc_wp_grp_size ||
++		    conf->user.enh_start % mmc->hc_wp_grp_size) {
++			pr_err("User data enhanced area not HC WP group "
++			       "size aligned\n");
++			return -EINVAL;
++		}
++		part_attrs |= EXT_CSD_ENH_USR;
++		enh_size_mult = conf->user.enh_size / mmc->hc_wp_grp_size;
++		if (mmc->high_capacity) {
++			enh_start_addr = conf->user.enh_start;
++		} else {
++			enh_start_addr = (conf->user.enh_start << 9);
++		}
++	} else {
++		enh_size_mult = 0;
++		enh_start_addr = 0;
++	}
++	tot_enh_size_mult += enh_size_mult;
++
++	for (pidx = 0; pidx < 4; pidx++) {
++		if (conf->gp_part[pidx].size % mmc->hc_wp_grp_size) {
++			pr_err("GP%i partition not HC WP group size "
++			       "aligned\n", pidx+1);
++			return -EINVAL;
++		}
++		gp_size_mult[pidx] = conf->gp_part[pidx].size / mmc->hc_wp_grp_size;
++		if (conf->gp_part[pidx].size && conf->gp_part[pidx].enhanced) {
++			part_attrs |= EXT_CSD_ENH_GP(pidx);
++			tot_enh_size_mult += gp_size_mult[pidx];
++		}
++	}
++
++	if (part_attrs && ! (mmc->part_support & ENHNCD_SUPPORT)) {
++		pr_err("Card does not support enhanced attribute\n");
++		return -EMEDIUMTYPE;
++	}
++
++	err = mmc_send_ext_csd(mmc, ext_csd);
++	if (err)
++		return err;
++
++	max_enh_size_mult =
++		(ext_csd[EXT_CSD_MAX_ENH_SIZE_MULT+2] << 16) +
++		(ext_csd[EXT_CSD_MAX_ENH_SIZE_MULT+1] << 8) +
++		ext_csd[EXT_CSD_MAX_ENH_SIZE_MULT];
++	if (tot_enh_size_mult > max_enh_size_mult) {
++		pr_err("Total enhanced size exceeds maximum (%u > %u)\n",
++		       tot_enh_size_mult, max_enh_size_mult);
++		return -EMEDIUMTYPE;
++	}
++
++	/* The default value of EXT_CSD_WR_REL_SET is device
++	 * dependent, the values can only be changed if the
++	 * EXT_CSD_HS_CTRL_REL bit is set. The values can be
++	 * changed only once and before partitioning is completed. */
++	wr_rel_set = ext_csd[EXT_CSD_WR_REL_SET];
++	if (conf->user.wr_rel_change) {
++		if (conf->user.wr_rel_set)
++			wr_rel_set |= EXT_CSD_WR_DATA_REL_USR;
++		else
++			wr_rel_set &= ~EXT_CSD_WR_DATA_REL_USR;
++	}
++	for (pidx = 0; pidx < 4; pidx++) {
++		if (conf->gp_part[pidx].wr_rel_change) {
++			if (conf->gp_part[pidx].wr_rel_set)
++				wr_rel_set |= EXT_CSD_WR_DATA_REL_GP(pidx);
++			else
++				wr_rel_set &= ~EXT_CSD_WR_DATA_REL_GP(pidx);
++		}
++	}
++
++	if (wr_rel_set != ext_csd[EXT_CSD_WR_REL_SET] &&
++	    !(ext_csd[EXT_CSD_WR_REL_PARAM] & EXT_CSD_HS_CTRL_REL)) {
++		puts("Card does not support host controlled partition write "
++		     "reliability settings\n");
++		return -EMEDIUMTYPE;
++	}
++
++	if (ext_csd[EXT_CSD_PARTITION_SETTING] &
++	    EXT_CSD_PARTITION_SETTING_COMPLETED) {
++		pr_err("Card already partitioned\n");
++		return -EPERM;
++	}
++
++	if (mode == MMC_HWPART_CONF_CHECK)
++		return 0;
++
++	/* Partitioning requires high-capacity size definitions */
++	if (!(ext_csd[EXT_CSD_ERASE_GROUP_DEF] & 0x01)) {
++		err = mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL,
++				 EXT_CSD_ERASE_GROUP_DEF, 1);
++
++		if (err)
++			return err;
++
++		ext_csd[EXT_CSD_ERASE_GROUP_DEF] = 1;
++
++#if CONFIG_IS_ENABLED(MMC_WRITE)
++		/* update erase group size to be high-capacity */
++		mmc->erase_grp_size =
++			ext_csd[EXT_CSD_HC_ERASE_GRP_SIZE] * 1024;
++#endif
++
++	}
++
++	/* all OK, write the configuration */
++	for (i = 0; i < 4; i++) {
++		err = mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL,
++				 EXT_CSD_ENH_START_ADDR+i,
++				 (enh_start_addr >> (i*8)) & 0xFF);
++		if (err)
++			return err;
++	}
++	for (i = 0; i < 3; i++) {
++		err = mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL,
++				 EXT_CSD_ENH_SIZE_MULT+i,
++				 (enh_size_mult >> (i*8)) & 0xFF);
++		if (err)
++			return err;
++	}
++	for (pidx = 0; pidx < 4; pidx++) {
++		for (i = 0; i < 3; i++) {
++			err = mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL,
++					 EXT_CSD_GP_SIZE_MULT+pidx*3+i,
++					 (gp_size_mult[pidx] >> (i*8)) & 0xFF);
++			if (err)
++				return err;
++		}
++	}
++	err = mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL,
++			 EXT_CSD_PARTITIONS_ATTRIBUTE, part_attrs);
++	if (err)
++		return err;
++
++	if (mode == MMC_HWPART_CONF_SET)
++		return 0;
++
++	/* The WR_REL_SET is a write-once register but shall be
++	 * written before setting PART_SETTING_COMPLETED. As it is
++	 * write-once we can only write it when completing the
++	 * partitioning. */
++	if (wr_rel_set != ext_csd[EXT_CSD_WR_REL_SET]) {
++		err = mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL,
++				 EXT_CSD_WR_REL_SET, wr_rel_set);
++		if (err)
++			return err;
++	}
++
++	/* Setting PART_SETTING_COMPLETED confirms the partition
++	 * configuration but it only becomes effective after power
++	 * cycle, so we do not adjust the partition related settings
++	 * in the mmc struct. */
++
++	err = mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL,
++			 EXT_CSD_PARTITION_SETTING,
++			 EXT_CSD_PARTITION_SETTING_COMPLETED);
++	if (err)
++		return err;
++
++	return 0;
++}
++#endif
++
++#if !CONFIG_IS_ENABLED(DM_MMC)
++int mmc_getcd(struct mmc *mmc)
++{
++	int cd;
++
++	cd = board_mmc_getcd(mmc);
++
++	if (cd < 0) {
++		if (mmc->cfg->ops->getcd)
++			cd = mmc->cfg->ops->getcd(mmc);
++		else
++			cd = 1;
++	}
++
++	return cd;
++}
++#endif
++
++#if !CONFIG_IS_ENABLED(MMC_TINY)
++static int sd_switch(struct mmc *mmc, int mode, int group, u8 value, u8 *resp)
++{
++	struct mmc_cmd cmd;
++	struct mmc_data data;
++
++	/* Switch the frequency */
++	cmd.cmdidx = SD_CMD_SWITCH_FUNC;
++	cmd.resp_type = MMC_RSP_R1;
++	cmd.cmdarg = (mode << 31) | 0xffffff;
++	cmd.cmdarg &= ~(0xf << (group * 4));
++	cmd.cmdarg |= value << (group * 4);
++
++	data.dest = (char *)resp;
++	data.blocksize = 64;
++	data.blocks = 1;
++	data.flags = MMC_DATA_READ;
++
++	return mmc_send_cmd(mmc, &cmd, &data);
++}
++
++static int sd_get_capabilities(struct mmc *mmc)
++{
++	int err;
++	struct mmc_cmd cmd;
++	ALLOC_CACHE_ALIGN_BUFFER(__be32, scr, 2);
++	ALLOC_CACHE_ALIGN_BUFFER(__be32, switch_status, 16);
++	struct mmc_data data;
++	int timeout;
++#if CONFIG_IS_ENABLED(MMC_UHS_SUPPORT)
++	u32 sd3_bus_mode;
++#endif
++
++	mmc->card_caps = MMC_MODE_1BIT | MMC_CAP(MMC_LEGACY);
++
++	if (mmc_host_is_spi(mmc))
++		return 0;
++
++	/* Read the SCR to find out if this card supports higher speeds */
++	cmd.cmdidx = MMC_CMD_APP_CMD;
++	cmd.resp_type = MMC_RSP_R1;
++	cmd.cmdarg = mmc->rca << 16;
++
++	err = mmc_send_cmd(mmc, &cmd, NULL);
++
++	if (err)
++		return err;
++
++	cmd.cmdidx = SD_CMD_APP_SEND_SCR;
++	cmd.resp_type = MMC_RSP_R1;
++	cmd.cmdarg = 0;
++
++	data.dest = (char *)scr;
++	data.blocksize = 8;
++	data.blocks = 1;
++	data.flags = MMC_DATA_READ;
++
++	err = mmc_send_cmd_retry(mmc, &cmd, &data, 3);
++
++	if (err)
++		return err;
++
++	mmc->scr[0] = __be32_to_cpu(scr[0]);
++	mmc->scr[1] = __be32_to_cpu(scr[1]);
++
++	switch ((mmc->scr[0] >> 24) & 0xf) {
++	case 0:
++		mmc->version = SD_VERSION_1_0;
++		break;
++	case 1:
++		mmc->version = SD_VERSION_1_10;
++		break;
++	case 2:
++		mmc->version = SD_VERSION_2;
++		if ((mmc->scr[0] >> 15) & 0x1)
++			mmc->version = SD_VERSION_3;
++		break;
++	default:
++		mmc->version = SD_VERSION_1_0;
++		break;
++	}
++
++	if (mmc->scr[0] & SD_DATA_4BIT)
++		mmc->card_caps |= MMC_MODE_4BIT;
++
++	/* Version 1.0 doesn't support switching */
++	if (mmc->version == SD_VERSION_1_0)
++		return 0;
++
++	timeout = 4;
++	while (timeout--) {
++		err = sd_switch(mmc, SD_SWITCH_CHECK, 0, 1,
++				(u8 *)switch_status);
++
++		if (err)
++			return err;
++
++		/* The high-speed function is busy.  Try again */
++		if (!(__be32_to_cpu(switch_status[7]) & SD_HIGHSPEED_BUSY))
++			break;
++	}
++
++	/* If high-speed isn't supported, we return */
++	if (__be32_to_cpu(switch_status[3]) & SD_HIGHSPEED_SUPPORTED)
++		mmc->card_caps |= MMC_CAP(SD_HS);
++
++#if CONFIG_IS_ENABLED(MMC_UHS_SUPPORT)
++	/* Version before 3.0 don't support UHS modes */
++	if (mmc->version < SD_VERSION_3)
++		return 0;
++
++	sd3_bus_mode = __be32_to_cpu(switch_status[3]) >> 16 & 0x1f;
++	if (sd3_bus_mode & SD_MODE_UHS_SDR104)
++		mmc->card_caps |= MMC_CAP(UHS_SDR104);
++	if (sd3_bus_mode & SD_MODE_UHS_SDR50)
++		mmc->card_caps |= MMC_CAP(UHS_SDR50);
++	if (sd3_bus_mode & SD_MODE_UHS_SDR25)
++		mmc->card_caps |= MMC_CAP(UHS_SDR25);
++	if (sd3_bus_mode & SD_MODE_UHS_SDR12)
++		mmc->card_caps |= MMC_CAP(UHS_SDR12);
++	if (sd3_bus_mode & SD_MODE_UHS_DDR50)
++		mmc->card_caps |= MMC_CAP(UHS_DDR50);
++#endif
++
++	return 0;
++}
++
++static int sd_set_card_speed(struct mmc *mmc, enum bus_mode mode)
++{
++	int err;
++
++	ALLOC_CACHE_ALIGN_BUFFER(uint, switch_status, 16);
++	int speed;
++
++	/* SD version 1.00 and 1.01 does not support CMD 6 */
++	if (mmc->version == SD_VERSION_1_0)
++		return 0;
++
++	switch (mode) {
++	case MMC_LEGACY:
++		speed = UHS_SDR12_BUS_SPEED;
++		break;
++	case SD_HS:
++		speed = HIGH_SPEED_BUS_SPEED;
++		break;
++#if CONFIG_IS_ENABLED(MMC_UHS_SUPPORT)
++	case UHS_SDR12:
++		speed = UHS_SDR12_BUS_SPEED;
++		break;
++	case UHS_SDR25:
++		speed = UHS_SDR25_BUS_SPEED;
++		break;
++	case UHS_SDR50:
++		speed = UHS_SDR50_BUS_SPEED;
++		break;
++	case UHS_DDR50:
++		speed = UHS_DDR50_BUS_SPEED;
++		break;
++	case UHS_SDR104:
++		speed = UHS_SDR104_BUS_SPEED;
++		break;
++#endif
++	default:
++		return -EINVAL;
++	}
++
++	err = sd_switch(mmc, SD_SWITCH_SWITCH, 0, speed, (u8 *)switch_status);
++	if (err)
++		return err;
++
++	if (((__be32_to_cpu(switch_status[4]) >> 24) & 0xF) != speed)
++		return -ENOTSUPP;
++
++	return 0;
++}
++
++static int sd_select_bus_width(struct mmc *mmc, int w)
++{
++	int err;
++	struct mmc_cmd cmd;
++
++	if ((w != 4) && (w != 1))
++		return -EINVAL;
++
++	cmd.cmdidx = MMC_CMD_APP_CMD;
++	cmd.resp_type = MMC_RSP_R1;
++	cmd.cmdarg = mmc->rca << 16;
++
++	err = mmc_send_cmd(mmc, &cmd, NULL);
++	if (err)
++		return err;
++
++	cmd.cmdidx = SD_CMD_APP_SET_BUS_WIDTH;
++	cmd.resp_type = MMC_RSP_R1;
++	if (w == 4)
++		cmd.cmdarg = 2;
++	else if (w == 1)
++		cmd.cmdarg = 0;
++	err = mmc_send_cmd(mmc, &cmd, NULL);
++	if (err)
++		return err;
++
++	return 0;
++}
++#endif
++
++#if CONFIG_IS_ENABLED(MMC_WRITE)
++static int sd_read_ssr(struct mmc *mmc)
++{
++	static const unsigned int sd_au_size[] = {
++		0,		SZ_16K / 512,		SZ_32K / 512,
++		SZ_64K / 512,	SZ_128K / 512,		SZ_256K / 512,
++		SZ_512K / 512,	SZ_1M / 512,		SZ_2M / 512,
++		SZ_4M / 512,	SZ_8M / 512,		(SZ_8M + SZ_4M) / 512,
++		SZ_16M / 512,	(SZ_16M + SZ_8M) / 512,	SZ_32M / 512,
++		SZ_64M / 512,
++	};
++	int err, i;
++	struct mmc_cmd cmd;
++	ALLOC_CACHE_ALIGN_BUFFER(uint, ssr, 16);
++	struct mmc_data data;
++	unsigned int au, eo, et, es;
++
++	cmd.cmdidx = MMC_CMD_APP_CMD;
++	cmd.resp_type = MMC_RSP_R1;
++	cmd.cmdarg = mmc->rca << 16;
++
++	err = mmc_send_cmd_quirks(mmc, &cmd, NULL, MMC_QUIRK_RETRY_APP_CMD, 4);
++	if (err)
++		return err;
++
++	cmd.cmdidx = SD_CMD_APP_SD_STATUS;
++	cmd.resp_type = MMC_RSP_R1;
++	cmd.cmdarg = 0;
++
++	data.dest = (char *)ssr;
++	data.blocksize = 64;
++	data.blocks = 1;
++	data.flags = MMC_DATA_READ;
++
++	err = mmc_send_cmd_retry(mmc, &cmd, &data, 3);
++	if (err)
++		return err;
++
++	for (i = 0; i < 16; i++)
++		ssr[i] = be32_to_cpu(ssr[i]);
++
++	au = (ssr[2] >> 12) & 0xF;
++	if ((au <= 9) || (mmc->version == SD_VERSION_3)) {
++		mmc->ssr.au = sd_au_size[au];
++		es = (ssr[3] >> 24) & 0xFF;
++		es |= (ssr[2] & 0xFF) << 8;
++		et = (ssr[3] >> 18) & 0x3F;
++		if (es && et) {
++			eo = (ssr[3] >> 16) & 0x3;
++			mmc->ssr.erase_timeout = (et * 1000) / es;
++			mmc->ssr.erase_offset = eo * 1000;
++		}
++	} else {
++		pr_debug("Invalid Allocation Unit Size.\n");
++	}
++
++	return 0;
++}
++#endif
++/* frequency bases */
++/* divided by 10 to be nice to platforms without floating point */
++static const int fbase[] = {
++	10000,
++	100000,
++	1000000,
++	10000000,
++};
++
++/* Multiplier values for TRAN_SPEED.  Multiplied by 10 to be nice
++ * to platforms without floating point.
++ */
++static const u8 multipliers[] = {
++	0,	/* reserved */
++	10,
++	12,
++	13,
++	15,
++	20,
++	25,
++	30,
++	35,
++	40,
++	45,
++	50,
++	55,
++	60,
++	70,
++	80,
++};
++
++static inline int bus_width(uint cap)
++{
++	if (cap == MMC_MODE_8BIT)
++		return 8;
++	if (cap == MMC_MODE_4BIT)
++		return 4;
++	if (cap == MMC_MODE_1BIT)
++		return 1;
++	pr_warn("invalid bus witdh capability 0x%x\n", cap);
++	return 0;
++}
++
++#if !CONFIG_IS_ENABLED(DM_MMC)
++#ifdef MMC_SUPPORTS_TUNING
++static int mmc_execute_tuning(struct mmc *mmc, uint opcode)
++{
++	return -ENOTSUPP;
++}
++#endif
++
++static int mmc_set_ios(struct mmc *mmc)
++{
++	int ret = 0;
++
++	if (mmc->cfg->ops->set_ios)
++		ret = mmc->cfg->ops->set_ios(mmc);
++
++	return ret;
++}
++
++static int mmc_host_power_cycle(struct mmc *mmc)
++{
++	int ret = 0;
++
++	if (mmc->cfg->ops->host_power_cycle)
++		ret = mmc->cfg->ops->host_power_cycle(mmc);
++
++	return ret;
++}
++#endif
++
++int mmc_set_clock(struct mmc *mmc, uint clock, bool disable)
++{
++	if (!disable) {
++		if (clock > mmc->cfg->f_max)
++			clock = mmc->cfg->f_max;
++
++		if (clock < mmc->cfg->f_min)
++			clock = mmc->cfg->f_min;
++	}
++
++	mmc->clock = clock;
++	mmc->clk_disable = disable;
++
++	debug("clock is %s (%dHz)\n", disable ? "disabled" : "enabled", clock);
++
++	return mmc_set_ios(mmc);
++}
++
++static int mmc_set_bus_width(struct mmc *mmc, uint width)
++{
++	mmc->bus_width = width;
++
++	return mmc_set_ios(mmc);
++}
++
++#if CONFIG_IS_ENABLED(MMC_VERBOSE) || defined(DEBUG)
++/*
++ * helper function to display the capabilities in a human
++ * friendly manner. The capabilities include bus width and
++ * supported modes.
++ */
++void mmc_dump_capabilities(const char *text, uint caps)
++{
++	enum bus_mode mode;
++
++	pr_debug("%s: widths [", text);
++	if (caps & MMC_MODE_8BIT)
++		pr_debug("8, ");
++	if (caps & MMC_MODE_4BIT)
++		pr_debug("4, ");
++	if (caps & MMC_MODE_1BIT)
++		pr_debug("1, ");
++	pr_debug("\b\b] modes [");
++	for (mode = MMC_LEGACY; mode < MMC_MODES_END; mode++)
++		if (MMC_CAP(mode) & caps)
++			pr_debug("%s, ", mmc_mode_name(mode));
++	pr_debug("\b\b]\n");
++}
++#endif
++
++struct mode_width_tuning {
++	enum bus_mode mode;
++	uint widths;
++#ifdef MMC_SUPPORTS_TUNING
++	uint tuning;
++#endif
++};
++
++#if CONFIG_IS_ENABLED(MMC_IO_VOLTAGE)
++int mmc_voltage_to_mv(enum mmc_voltage voltage)
++{
++	switch (voltage) {
++	case MMC_SIGNAL_VOLTAGE_000: return 0;
++	case MMC_SIGNAL_VOLTAGE_330: return 3300;
++	case MMC_SIGNAL_VOLTAGE_180: return 1800;
++	case MMC_SIGNAL_VOLTAGE_120: return 1200;
++	}
++	return -EINVAL;
++}
++
++static int mmc_set_signal_voltage(struct mmc *mmc, uint signal_voltage)
++{
++	int err;
++
++	if (mmc->signal_voltage == signal_voltage)
++		return 0;
++
++	mmc->signal_voltage = signal_voltage;
++	err = mmc_set_ios(mmc);
++	if (err)
++		pr_debug("unable to set voltage (err %d)\n", err);
++
++	return err;
++}
++#else
++static inline int mmc_set_signal_voltage(struct mmc *mmc, uint signal_voltage)
++{
++	return 0;
++}
++#endif
++
++#if !CONFIG_IS_ENABLED(MMC_TINY)
++static const struct mode_width_tuning sd_modes_by_pref[] = {
++#if CONFIG_IS_ENABLED(MMC_UHS_SUPPORT)
++#ifdef MMC_SUPPORTS_TUNING
++	{
++		.mode = UHS_SDR104,
++		.widths = MMC_MODE_4BIT | MMC_MODE_1BIT,
++		.tuning = MMC_CMD_SEND_TUNING_BLOCK
++	},
++#endif
++	{
++		.mode = UHS_SDR50,
++		.widths = MMC_MODE_4BIT | MMC_MODE_1BIT,
++	},
++	{
++		.mode = UHS_DDR50,
++		.widths = MMC_MODE_4BIT | MMC_MODE_1BIT,
++	},
++	{
++		.mode = UHS_SDR25,
++		.widths = MMC_MODE_4BIT | MMC_MODE_1BIT,
++	},
++#endif
++	{
++		.mode = SD_HS,
++		.widths = MMC_MODE_4BIT | MMC_MODE_1BIT,
++	},
++#if CONFIG_IS_ENABLED(MMC_UHS_SUPPORT)
++	{
++		.mode = UHS_SDR12,
++		.widths = MMC_MODE_4BIT | MMC_MODE_1BIT,
++	},
++#endif
++	{
++		.mode = MMC_LEGACY,
++		.widths = MMC_MODE_4BIT | MMC_MODE_1BIT,
++	}
++};
++
++#define for_each_sd_mode_by_pref(caps, mwt) \
++	for (mwt = sd_modes_by_pref;\
++	     mwt < sd_modes_by_pref + ARRAY_SIZE(sd_modes_by_pref);\
++	     mwt++) \
++		if (caps & MMC_CAP(mwt->mode))
++
++static int sd_select_mode_and_width(struct mmc *mmc, uint card_caps)
++{
++	int err;
++	uint widths[] = {MMC_MODE_4BIT, MMC_MODE_1BIT};
++	const struct mode_width_tuning *mwt;
++#if CONFIG_IS_ENABLED(MMC_UHS_SUPPORT)
++	bool uhs_en = (mmc->ocr & OCR_S18R) ? true : false;
++#else
++	bool uhs_en = false;
++#endif
++	uint caps;
++
++#ifdef DEBUG
++	mmc_dump_capabilities("sd card", card_caps);
++	mmc_dump_capabilities("host", mmc->host_caps);
++#endif
++
++	if (mmc_host_is_spi(mmc)) {
++		mmc_set_bus_width(mmc, 1);
++		mmc_select_mode(mmc, MMC_LEGACY);
++		mmc_set_clock(mmc, mmc->tran_speed, MMC_CLK_ENABLE);
++#if CONFIG_IS_ENABLED(MMC_WRITE)
++		err = sd_read_ssr(mmc);
++		if (err)
++			pr_warn("unable to read ssr\n");
++#endif
++		return 0;
++	}
++
++	/* Restrict card's capabilities by what the host can do */
++	caps = card_caps & mmc->host_caps;
++
++	if (!uhs_en)
++		caps &= ~UHS_CAPS;
++
++	for_each_sd_mode_by_pref(caps, mwt) {
++		uint *w;
++
++		for (w = widths; w < widths + ARRAY_SIZE(widths); w++) {
++			if (*w & caps & mwt->widths) {
++				pr_debug("trying mode %s width %d (at %d MHz)\n",
++					 mmc_mode_name(mwt->mode),
++					 bus_width(*w),
++					 mmc_mode2freq(mmc, mwt->mode) / 1000000);
++
++				/* configure the bus width (card + host) */
++				err = sd_select_bus_width(mmc, bus_width(*w));
++				if (err)
++					goto error;
++				mmc_set_bus_width(mmc, bus_width(*w));
++
++				/* configure the bus mode (card) */
++				err = sd_set_card_speed(mmc, mwt->mode);
++				if (err)
++					goto error;
++
++				/* configure the bus mode (host) */
++				mmc_select_mode(mmc, mwt->mode);
++				mmc_set_clock(mmc, mmc->tran_speed,
++						MMC_CLK_ENABLE);
++
++#ifdef MMC_SUPPORTS_TUNING
++				/* execute tuning if needed */
++				if (mwt->tuning && !mmc_host_is_spi(mmc)) {
++					err = mmc_execute_tuning(mmc,
++								 mwt->tuning);
++					if (err) {
++						pr_debug("tuning failed\n");
++						goto error;
++					}
++				}
++#endif
++
++#if CONFIG_IS_ENABLED(MMC_WRITE)
++				err = sd_read_ssr(mmc);
++				if (err)
++					pr_warn("unable to read ssr\n");
++#endif
++				if (!err)
++					return 0;
++
++error:
++				/* revert to a safer bus speed */
++				mmc_select_mode(mmc, MMC_LEGACY);
++				mmc_set_clock(mmc, mmc->tran_speed,
++						MMC_CLK_ENABLE);
++			}
++		}
++	}
++
++	pr_err("unable to select a mode\n");
++	return -ENOTSUPP;
++}
++
++/*
++ * read the compare the part of ext csd that is constant.
++ * This can be used to check that the transfer is working
++ * as expected.
++ */
++static int mmc_read_and_compare_ext_csd(struct mmc *mmc)
++{
++	int err;
++	const u8 *ext_csd = mmc->ext_csd;
++	ALLOC_CACHE_ALIGN_BUFFER(u8, test_csd, MMC_MAX_BLOCK_LEN);
++
++	if (mmc->version < MMC_VERSION_4)
++		return 0;
++
++	err = mmc_send_ext_csd(mmc, test_csd);
++	if (err)
++		return err;
++
++	/* Only compare read only fields */
++	if (ext_csd[EXT_CSD_PARTITIONING_SUPPORT]
++		== test_csd[EXT_CSD_PARTITIONING_SUPPORT] &&
++	    ext_csd[EXT_CSD_HC_WP_GRP_SIZE]
++		== test_csd[EXT_CSD_HC_WP_GRP_SIZE] &&
++	    ext_csd[EXT_CSD_REV]
++		== test_csd[EXT_CSD_REV] &&
++	    ext_csd[EXT_CSD_HC_ERASE_GRP_SIZE]
++		== test_csd[EXT_CSD_HC_ERASE_GRP_SIZE] &&
++	    memcmp(&ext_csd[EXT_CSD_SEC_CNT],
++		   &test_csd[EXT_CSD_SEC_CNT], 4) == 0)
++		return 0;
++
++	return -EBADMSG;
++}
++
++#if CONFIG_IS_ENABLED(MMC_IO_VOLTAGE)
++static int mmc_set_lowest_voltage(struct mmc *mmc, enum bus_mode mode,
++				  uint32_t allowed_mask)
++{
++	u32 card_mask = 0;
++
++	switch (mode) {
++	case MMC_HS_400_ES:
++	case MMC_HS_400:
++	case MMC_HS_200:
++		if (mmc->cardtype & (EXT_CSD_CARD_TYPE_HS200_1_8V |
++		    EXT_CSD_CARD_TYPE_HS400_1_8V))
++			card_mask |= MMC_SIGNAL_VOLTAGE_180;
++		if (mmc->cardtype & (EXT_CSD_CARD_TYPE_HS200_1_2V |
++		    EXT_CSD_CARD_TYPE_HS400_1_2V))
++			card_mask |= MMC_SIGNAL_VOLTAGE_120;
++		break;
++	case MMC_DDR_52:
++		if (mmc->cardtype & EXT_CSD_CARD_TYPE_DDR_1_8V)
++			card_mask |= MMC_SIGNAL_VOLTAGE_330 |
++				     MMC_SIGNAL_VOLTAGE_180;
++		if (mmc->cardtype & EXT_CSD_CARD_TYPE_DDR_1_2V)
++			card_mask |= MMC_SIGNAL_VOLTAGE_120;
++		break;
++	default:
++		card_mask |= MMC_SIGNAL_VOLTAGE_330;
++		break;
++	}
++
++	while (card_mask & allowed_mask) {
++		enum mmc_voltage best_match;
++
++		best_match = 1 << (ffs(card_mask & allowed_mask) - 1);
++		if (!mmc_set_signal_voltage(mmc,  best_match))
++			return 0;
++
++		allowed_mask &= ~best_match;
++	}
++
++	return -ENOTSUPP;
++}
++#else
++static inline int mmc_set_lowest_voltage(struct mmc *mmc, enum bus_mode mode,
++					 uint32_t allowed_mask)
++{
++	return 0;
++}
++#endif
++
++static const struct mode_width_tuning mmc_modes_by_pref[] = {
++#if CONFIG_IS_ENABLED(MMC_HS400_ES_SUPPORT)
++	{
++		.mode = MMC_HS_400_ES,
++		.widths = MMC_MODE_8BIT,
++	},
++#endif
++#if CONFIG_IS_ENABLED(MMC_HS400_SUPPORT)
++	{
++		.mode = MMC_HS_400,
++		.widths = MMC_MODE_8BIT,
++		.tuning = MMC_CMD_SEND_TUNING_BLOCK_HS200
++	},
++#endif
++#if CONFIG_IS_ENABLED(MMC_HS200_SUPPORT)
++	{
++		.mode = MMC_HS_200,
++		.widths = MMC_MODE_8BIT | MMC_MODE_4BIT,
++		.tuning = MMC_CMD_SEND_TUNING_BLOCK_HS200
++	},
++#endif
++	{
++		.mode = MMC_DDR_52,
++		.widths = MMC_MODE_8BIT | MMC_MODE_4BIT,
++	},
++	{
++		.mode = MMC_HS_52,
++		.widths = MMC_MODE_8BIT | MMC_MODE_4BIT | MMC_MODE_1BIT,
++	},
++	{
++		.mode = MMC_HS,
++		.widths = MMC_MODE_8BIT | MMC_MODE_4BIT | MMC_MODE_1BIT,
++	},
++	{
++		.mode = MMC_LEGACY,
++		.widths = MMC_MODE_8BIT | MMC_MODE_4BIT | MMC_MODE_1BIT,
++	}
++};
++
++#define for_each_mmc_mode_by_pref(caps, mwt) \
++	for (mwt = mmc_modes_by_pref;\
++	    mwt < mmc_modes_by_pref + ARRAY_SIZE(mmc_modes_by_pref);\
++	    mwt++) \
++		if (caps & MMC_CAP(mwt->mode))
++
++static const struct ext_csd_bus_width {
++	uint cap;
++	bool is_ddr;
++	uint ext_csd_bits;
++} ext_csd_bus_width[] = {
++	{MMC_MODE_8BIT, true, EXT_CSD_DDR_BUS_WIDTH_8},
++	{MMC_MODE_4BIT, true, EXT_CSD_DDR_BUS_WIDTH_4},
++	{MMC_MODE_8BIT, false, EXT_CSD_BUS_WIDTH_8},
++	{MMC_MODE_4BIT, false, EXT_CSD_BUS_WIDTH_4},
++	{MMC_MODE_1BIT, false, EXT_CSD_BUS_WIDTH_1},
++};
++
++#if CONFIG_IS_ENABLED(MMC_HS400_SUPPORT)
++static int mmc_select_hs400(struct mmc *mmc)
++{
++	int err;
++
++	/* Set timing to HS200 for tuning */
++	err = mmc_set_card_speed(mmc, MMC_HS_200, false);
++	if (err)
++		return err;
++
++	/* configure the bus mode (host) */
++	mmc_select_mode(mmc, MMC_HS_200);
++	mmc_set_clock(mmc, mmc->tran_speed, false);
++
++	/* execute tuning if needed */
++	mmc->hs400_tuning = 1;
++	err = mmc_execute_tuning(mmc, MMC_CMD_SEND_TUNING_BLOCK_HS200);
++	mmc->hs400_tuning = 0;
++	if (err) {
++		debug("tuning failed\n");
++		return err;
++	}
++
++	/* Set back to HS */
++	mmc_set_card_speed(mmc, MMC_HS, true);
++
++	err = mmc_hs400_prepare_ddr(mmc);
++	if (err)
++		return err;
++
++	err = mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL, EXT_CSD_BUS_WIDTH,
++			 EXT_CSD_BUS_WIDTH_8 | EXT_CSD_DDR_FLAG);
++	if (err)
++		return err;
++
++	err = mmc_set_card_speed(mmc, MMC_HS_400, false);
++	if (err)
++		return err;
++
++	mmc_select_mode(mmc, MMC_HS_400);
++	err = mmc_set_clock(mmc, mmc->tran_speed, false);
++	if (err)
++		return err;
++
++	return 0;
++}
++#else
++static int mmc_select_hs400(struct mmc *mmc)
++{
++	return -ENOTSUPP;
++}
++#endif
++
++#if CONFIG_IS_ENABLED(MMC_HS400_ES_SUPPORT)
++#if !CONFIG_IS_ENABLED(DM_MMC)
++static int mmc_set_enhanced_strobe(struct mmc *mmc)
++{
++	return -ENOTSUPP;
++}
++#endif
++static int mmc_select_hs400es(struct mmc *mmc)
++{
++	int err;
++
++	err = mmc_set_card_speed(mmc, MMC_HS, true);
++	if (err)
++		return err;
++
++	err = mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL, EXT_CSD_BUS_WIDTH,
++			 EXT_CSD_BUS_WIDTH_8 | EXT_CSD_DDR_FLAG |
++			 EXT_CSD_BUS_WIDTH_STROBE);
++	if (err) {
++		printf("switch to bus width for hs400 failed\n");
++		return err;
++	}
++	/* TODO: driver strength */
++	err = mmc_set_card_speed(mmc, MMC_HS_400_ES, false);
++	if (err)
++		return err;
++
++	mmc_select_mode(mmc, MMC_HS_400_ES);
++	err = mmc_set_clock(mmc, mmc->tran_speed, false);
++	if (err)
++		return err;
++
++	return mmc_set_enhanced_strobe(mmc);
++}
++#else
++static int mmc_select_hs400es(struct mmc *mmc)
++{
++	return -ENOTSUPP;
++}
++#endif
++
++#define for_each_supported_width(caps, ddr, ecbv) \
++	for (ecbv = ext_csd_bus_width;\
++	    ecbv < ext_csd_bus_width + ARRAY_SIZE(ext_csd_bus_width);\
++	    ecbv++) \
++		if ((ddr == ecbv->is_ddr) && (caps & ecbv->cap))
++
++static int mmc_select_mode_and_width(struct mmc *mmc, uint card_caps)
++{
++	int err = 0;
++	const struct mode_width_tuning *mwt;
++	const struct ext_csd_bus_width *ecbw;
++
++#ifdef DEBUG
++	mmc_dump_capabilities("mmc", card_caps);
++	mmc_dump_capabilities("host", mmc->host_caps);
++#endif
++
++	if (mmc_host_is_spi(mmc)) {
++		mmc_set_bus_width(mmc, 1);
++		mmc_select_mode(mmc, MMC_LEGACY);
++		mmc_set_clock(mmc, mmc->tran_speed, MMC_CLK_ENABLE);
++		return 0;
++	}
++
++	/* Restrict card's capabilities by what the host can do */
++	card_caps &= mmc->host_caps;
++
++	/* Only version 4 of MMC supports wider bus widths */
++	if (mmc->version < MMC_VERSION_4)
++		return 0;
++
++	if (!mmc->ext_csd) {
++		pr_debug("No ext_csd found!\n"); /* this should enver happen */
++		return -ENOTSUPP;
++	}
++
++#if CONFIG_IS_ENABLED(MMC_HS200_SUPPORT) || \
++    CONFIG_IS_ENABLED(MMC_HS400_SUPPORT) || \
++    CONFIG_IS_ENABLED(MMC_HS400_ES_SUPPORT)
++	/*
++	 * In case the eMMC is in HS200/HS400 mode, downgrade to HS mode
++	 * before doing anything else, since a transition from either of
++	 * the HS200/HS400 mode directly to legacy mode is not supported.
++	 */
++	if (mmc->selected_mode == MMC_HS_200 ||
++	    mmc->selected_mode == MMC_HS_400 ||
++	    mmc->selected_mode == MMC_HS_400_ES)
++		mmc_set_card_speed(mmc, MMC_HS, true);
++	else
++#endif
++		mmc_set_clock(mmc, mmc->legacy_speed, MMC_CLK_ENABLE);
++
++	for_each_mmc_mode_by_pref(card_caps, mwt) {
++		for_each_supported_width(card_caps & mwt->widths,
++					 mmc_is_mode_ddr(mwt->mode), ecbw) {
++			enum mmc_voltage old_voltage;
++			pr_debug("trying mode %s width %d (at %d MHz)\n",
++				 mmc_mode_name(mwt->mode),
++				 bus_width(ecbw->cap),
++				 mmc_mode2freq(mmc, mwt->mode) / 1000000);
++			old_voltage = mmc->signal_voltage;
++			err = mmc_set_lowest_voltage(mmc, mwt->mode,
++						     MMC_ALL_SIGNAL_VOLTAGE);
++			if (err)
++				continue;
++
++			/* configure the bus width (card + host) */
++			err = mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL,
++				    EXT_CSD_BUS_WIDTH,
++				    ecbw->ext_csd_bits & ~EXT_CSD_DDR_FLAG);
++			if (err)
++				goto error;
++			mmc_set_bus_width(mmc, bus_width(ecbw->cap));
++
++			if (mwt->mode == MMC_HS_400) {
++				err = mmc_select_hs400(mmc);
++				if (err) {
++					printf("Select HS400 failed %d\n", err);
++					goto error;
++				}
++			} else if (mwt->mode == MMC_HS_400_ES) {
++				err = mmc_select_hs400es(mmc);
++				if (err) {
++					printf("Select HS400ES failed %d\n",
++					       err);
++					goto error;
++				}
++			} else {
++				/* configure the bus speed (card) */
++				err = mmc_set_card_speed(mmc, mwt->mode, false);
++				if (err)
++					goto error;
++
++				/*
++				 * configure the bus width AND the ddr mode
++				 * (card). The host side will be taken care
++				 * of in the next step
++				 */
++				if (ecbw->ext_csd_bits & EXT_CSD_DDR_FLAG) {
++					err = mmc_switch(mmc,
++							 EXT_CSD_CMD_SET_NORMAL,
++							 EXT_CSD_BUS_WIDTH,
++							 ecbw->ext_csd_bits);
++					if (err)
++						goto error;
++				}
++
++				/* configure the bus mode (host) */
++				mmc_select_mode(mmc, mwt->mode);
++				mmc_set_clock(mmc, mmc->tran_speed,
++					      MMC_CLK_ENABLE);
++#ifdef MMC_SUPPORTS_TUNING
++
++				/* execute tuning if needed */
++				if (mwt->tuning) {
++					err = mmc_execute_tuning(mmc,
++								 mwt->tuning);
++					if (err) {
++						pr_debug("tuning failed : %d\n", err);
++						goto error;
++					}
++				}
++#endif
++			}
++
++			/* do a transfer to check the configuration */
++			err = mmc_read_and_compare_ext_csd(mmc);
++			if (!err)
++				return 0;
++error:
++			mmc_set_signal_voltage(mmc, old_voltage);
++			/* if an error occurred, revert to a safer bus mode */
++			mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL,
++				   EXT_CSD_BUS_WIDTH, EXT_CSD_BUS_WIDTH_1);
++			mmc_select_mode(mmc, MMC_LEGACY);
++			mmc_set_bus_width(mmc, 1);
++		}
++	}
++
++	pr_err("unable to select a mode : %d\n", err);
++
++	return -ENOTSUPP;
++}
++#endif
++
++#if CONFIG_IS_ENABLED(MMC_TINY)
++DEFINE_CACHE_ALIGN_BUFFER(u8, ext_csd_bkup, MMC_MAX_BLOCK_LEN);
++#endif
++
++static int mmc_startup_v4(struct mmc *mmc)
++{
++	int err, i;
++	u64 capacity;
++	bool has_parts = false;
++	bool part_completed;
++	static const u32 mmc_versions[] = {
++		MMC_VERSION_4,
++		MMC_VERSION_4_1,
++		MMC_VERSION_4_2,
++		MMC_VERSION_4_3,
++		MMC_VERSION_4_4,
++		MMC_VERSION_4_41,
++		MMC_VERSION_4_5,
++		MMC_VERSION_5_0,
++		MMC_VERSION_5_1
++	};
++
++#if CONFIG_IS_ENABLED(MMC_TINY)
++	u8 *ext_csd = ext_csd_bkup;
++
++	if (IS_SD(mmc) || mmc->version < MMC_VERSION_4)
++		return 0;
++
++	if (!mmc->ext_csd)
++		memset(ext_csd_bkup, 0, sizeof(ext_csd_bkup));
++
++	err = mmc_send_ext_csd(mmc, ext_csd);
++	if (err)
++		goto error;
++
++	/* store the ext csd for future reference */
++	if (!mmc->ext_csd)
++		mmc->ext_csd = ext_csd;
++#else
++	ALLOC_CACHE_ALIGN_BUFFER(u8, ext_csd, MMC_MAX_BLOCK_LEN);
++
++	if (IS_SD(mmc) || (mmc->version < MMC_VERSION_4))
++		return 0;
++
++	/* check  ext_csd version and capacity */
++	err = mmc_send_ext_csd(mmc, ext_csd);
++	if (err)
++		goto error;
++
++	/* store the ext csd for future reference */
++	if (!mmc->ext_csd)
++		mmc->ext_csd = malloc(MMC_MAX_BLOCK_LEN);
++	if (!mmc->ext_csd)
++		return -ENOMEM;
++	memcpy(mmc->ext_csd, ext_csd, MMC_MAX_BLOCK_LEN);
++#endif
++	if (ext_csd[EXT_CSD_REV] >= ARRAY_SIZE(mmc_versions))
++		return -EINVAL;
++
++	mmc->version = mmc_versions[ext_csd[EXT_CSD_REV]];
++
++	if (mmc->version >= MMC_VERSION_4_2) {
++		/*
++		 * According to the JEDEC Standard, the value of
++		 * ext_csd's capacity is valid if the value is more
++		 * than 2GB
++		 */
++		capacity = ext_csd[EXT_CSD_SEC_CNT] << 0
++				| ext_csd[EXT_CSD_SEC_CNT + 1] << 8
++				| ext_csd[EXT_CSD_SEC_CNT + 2] << 16
++				| ext_csd[EXT_CSD_SEC_CNT + 3] << 24;
++		capacity *= MMC_MAX_BLOCK_LEN;
++		if ((capacity >> 20) > 2 * 1024)
++			mmc->capacity_user = capacity;
++	}
++
++	if (mmc->version >= MMC_VERSION_4_5)
++		mmc->gen_cmd6_time = ext_csd[EXT_CSD_GENERIC_CMD6_TIME];
++
++	/* The partition data may be non-zero but it is only
++	 * effective if PARTITION_SETTING_COMPLETED is set in
++	 * EXT_CSD, so ignore any data if this bit is not set,
++	 * except for enabling the high-capacity group size
++	 * definition (see below).
++	 */
++	part_completed = !!(ext_csd[EXT_CSD_PARTITION_SETTING] &
++			    EXT_CSD_PARTITION_SETTING_COMPLETED);
++
++	mmc->part_switch_time = ext_csd[EXT_CSD_PART_SWITCH_TIME];
++	/* Some eMMC set the value too low so set a minimum */
++	if (mmc->part_switch_time < MMC_MIN_PART_SWITCH_TIME && mmc->part_switch_time)
++		mmc->part_switch_time = MMC_MIN_PART_SWITCH_TIME;
++
++	/* store the partition info of emmc */
++	mmc->part_support = ext_csd[EXT_CSD_PARTITIONING_SUPPORT];
++	if ((ext_csd[EXT_CSD_PARTITIONING_SUPPORT] & PART_SUPPORT) ||
++	    ext_csd[EXT_CSD_BOOT_MULT])
++		mmc->part_config = ext_csd[EXT_CSD_PART_CONF];
++	if (part_completed &&
++	    (ext_csd[EXT_CSD_PARTITIONING_SUPPORT] & ENHNCD_SUPPORT))
++		mmc->part_attr = ext_csd[EXT_CSD_PARTITIONS_ATTRIBUTE];
++
++	mmc->capacity_boot = ext_csd[EXT_CSD_BOOT_MULT] << 17;
++
++	mmc->capacity_rpmb = ext_csd[EXT_CSD_RPMB_MULT] << 17;
++
++	for (i = 0; i < 4; i++) {
++		int idx = EXT_CSD_GP_SIZE_MULT + i * 3;
++		uint mult = (ext_csd[idx + 2] << 16) +
++			(ext_csd[idx + 1] << 8) + ext_csd[idx];
++		if (mult)
++			has_parts = true;
++		if (!part_completed)
++			continue;
++		mmc->capacity_gp[i] = mult;
++		mmc->capacity_gp[i] *=
++			ext_csd[EXT_CSD_HC_ERASE_GRP_SIZE];
++		mmc->capacity_gp[i] *= ext_csd[EXT_CSD_HC_WP_GRP_SIZE];
++		mmc->capacity_gp[i] <<= 19;
++	}
++
++#ifndef CONFIG_SPL_BUILD
++	if (part_completed) {
++		mmc->enh_user_size =
++			(ext_csd[EXT_CSD_ENH_SIZE_MULT + 2] << 16) +
++			(ext_csd[EXT_CSD_ENH_SIZE_MULT + 1] << 8) +
++			ext_csd[EXT_CSD_ENH_SIZE_MULT];
++		mmc->enh_user_size *= ext_csd[EXT_CSD_HC_ERASE_GRP_SIZE];
++		mmc->enh_user_size *= ext_csd[EXT_CSD_HC_WP_GRP_SIZE];
++		mmc->enh_user_size <<= 19;
++		mmc->enh_user_start =
++			(ext_csd[EXT_CSD_ENH_START_ADDR + 3] << 24) +
++			(ext_csd[EXT_CSD_ENH_START_ADDR + 2] << 16) +
++			(ext_csd[EXT_CSD_ENH_START_ADDR + 1] << 8) +
++			ext_csd[EXT_CSD_ENH_START_ADDR];
++		if (mmc->high_capacity)
++			mmc->enh_user_start <<= 9;
++	}
++#endif
++
++	/*
++	 * Host needs to enable ERASE_GRP_DEF bit if device is
++	 * partitioned. This bit will be lost every time after a reset
++	 * or power off. This will affect erase size.
++	 */
++	if (part_completed)
++		has_parts = true;
++	if ((ext_csd[EXT_CSD_PARTITIONING_SUPPORT] & PART_SUPPORT) &&
++	    (ext_csd[EXT_CSD_PARTITIONS_ATTRIBUTE] & PART_ENH_ATTRIB))
++		has_parts = true;
++	if (has_parts) {
++		err = mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL,
++				 EXT_CSD_ERASE_GROUP_DEF, 1);
++
++		if (err)
++			goto error;
++
++		ext_csd[EXT_CSD_ERASE_GROUP_DEF] = 1;
++	}
++
++	if (ext_csd[EXT_CSD_ERASE_GROUP_DEF] & 0x01) {
++#if CONFIG_IS_ENABLED(MMC_WRITE)
++		/* Read out group size from ext_csd */
++		mmc->erase_grp_size =
++			ext_csd[EXT_CSD_HC_ERASE_GRP_SIZE] * 1024;
++#endif
++		/*
++		 * if high capacity and partition setting completed
++		 * SEC_COUNT is valid even if it is smaller than 2 GiB
++		 * JEDEC Standard JESD84-B45, 6.2.4
++		 */
++		if (mmc->high_capacity && part_completed) {
++			capacity = (ext_csd[EXT_CSD_SEC_CNT]) |
++				(ext_csd[EXT_CSD_SEC_CNT + 1] << 8) |
++				(ext_csd[EXT_CSD_SEC_CNT + 2] << 16) |
++				(ext_csd[EXT_CSD_SEC_CNT + 3] << 24);
++			capacity *= MMC_MAX_BLOCK_LEN;
++			mmc->capacity_user = capacity;
++		}
++	}
++#if CONFIG_IS_ENABLED(MMC_WRITE)
++	else {
++		/* Calculate the group size from the csd value. */
++		int erase_gsz, erase_gmul;
++
++		erase_gsz = (mmc->csd[2] & 0x00007c00) >> 10;
++		erase_gmul = (mmc->csd[2] & 0x000003e0) >> 5;
++		mmc->erase_grp_size = (erase_gsz + 1)
++			* (erase_gmul + 1);
++	}
++#endif
++#if CONFIG_IS_ENABLED(MMC_HW_PARTITIONING)
++	mmc->hc_wp_grp_size = 1024
++		* ext_csd[EXT_CSD_HC_ERASE_GRP_SIZE]
++		* ext_csd[EXT_CSD_HC_WP_GRP_SIZE];
++#endif
++
++	mmc->wr_rel_set = ext_csd[EXT_CSD_WR_REL_SET];
++
++	return 0;
++error:
++	if (mmc->ext_csd) {
++#if !CONFIG_IS_ENABLED(MMC_TINY)
++		free(mmc->ext_csd);
++#endif
++		mmc->ext_csd = NULL;
++	}
++	return err;
++}
++
++static int mmc_startup(struct mmc *mmc)
++{
++	int err, i;
++	uint mult, freq;
++	u64 cmult, csize;
++	struct mmc_cmd cmd;
++	struct blk_desc *bdesc;
++
++#ifdef CONFIG_MMC_SPI_CRC_ON
++	if (mmc_host_is_spi(mmc)) { /* enable CRC check for spi */
++		cmd.cmdidx = MMC_CMD_SPI_CRC_ON_OFF;
++		cmd.resp_type = MMC_RSP_R1;
++		cmd.cmdarg = 1;
++		err = mmc_send_cmd(mmc, &cmd, NULL);
++		if (err)
++			return err;
++	}
++#endif
++
++	/* Put the Card in Identify Mode */
++	cmd.cmdidx = mmc_host_is_spi(mmc) ? MMC_CMD_SEND_CID :
++		MMC_CMD_ALL_SEND_CID; /* cmd not supported in spi */
++	cmd.resp_type = MMC_RSP_R2;
++	cmd.cmdarg = 0;
++
++	err = mmc_send_cmd_quirks(mmc, &cmd, NULL, MMC_QUIRK_RETRY_SEND_CID, 4);
++	if (err)
++		return err;
++
++	memcpy(mmc->cid, cmd.response, 16);
++
++	/*
++	 * For MMC cards, set the Relative Address.
++	 * For SD cards, get the Relatvie Address.
++	 * This also puts the cards into Standby State
++	 */
++	if (!mmc_host_is_spi(mmc)) { /* cmd not supported in spi */
++		cmd.cmdidx = SD_CMD_SEND_RELATIVE_ADDR;
++		cmd.cmdarg = mmc->rca << 16;
++		cmd.resp_type = MMC_RSP_R6;
++
++		err = mmc_send_cmd(mmc, &cmd, NULL);
++
++		if (err)
++			return err;
++
++		if (IS_SD(mmc))
++			mmc->rca = (cmd.response[0] >> 16) & 0xffff;
++	}
++
++	/* Get the Card-Specific Data */
++	cmd.cmdidx = MMC_CMD_SEND_CSD;
++	cmd.resp_type = MMC_RSP_R2;
++	cmd.cmdarg = mmc->rca << 16;
++
++	err = mmc_send_cmd(mmc, &cmd, NULL);
++
++	if (err)
++		return err;
++
++	mmc->csd[0] = cmd.response[0];
++	mmc->csd[1] = cmd.response[1];
++	mmc->csd[2] = cmd.response[2];
++	mmc->csd[3] = cmd.response[3];
++
++	if (mmc->version == MMC_VERSION_UNKNOWN) {
++		int version = (cmd.response[0] >> 26) & 0xf;
++
++		switch (version) {
++		case 0:
++			mmc->version = MMC_VERSION_1_2;
++			break;
++		case 1:
++			mmc->version = MMC_VERSION_1_4;
++			break;
++		case 2:
++			mmc->version = MMC_VERSION_2_2;
++			break;
++		case 3:
++			mmc->version = MMC_VERSION_3;
++			break;
++		case 4:
++			mmc->version = MMC_VERSION_4;
++			break;
++		default:
++			mmc->version = MMC_VERSION_1_2;
++			break;
++		}
++	}
++
++	/* divide frequency by 10, since the mults are 10x bigger */
++	freq = fbase[(cmd.response[0] & 0x7)];
++	mult = multipliers[((cmd.response[0] >> 3) & 0xf)];
++
++	mmc->legacy_speed = freq * mult;
++	mmc_select_mode(mmc, MMC_LEGACY);
++
++	mmc->dsr_imp = ((cmd.response[1] >> 12) & 0x1);
++	mmc->read_bl_len = 1 << ((cmd.response[1] >> 16) & 0xf);
++#if CONFIG_IS_ENABLED(MMC_WRITE)
++
++	if (IS_SD(mmc))
++		mmc->write_bl_len = mmc->read_bl_len;
++	else
++		mmc->write_bl_len = 1 << ((cmd.response[3] >> 22) & 0xf);
++#endif
++
++	if (mmc->high_capacity) {
++		csize = (mmc->csd[1] & 0x3f) << 16
++			| (mmc->csd[2] & 0xffff0000) >> 16;
++		cmult = 8;
++	} else {
++		csize = (mmc->csd[1] & 0x3ff) << 2
++			| (mmc->csd[2] & 0xc0000000) >> 30;
++		cmult = (mmc->csd[2] & 0x00038000) >> 15;
++	}
++
++	mmc->capacity_user = (csize + 1) << (cmult + 2);
++	mmc->capacity_user *= mmc->read_bl_len;
++	mmc->capacity_boot = 0;
++	mmc->capacity_rpmb = 0;
++	for (i = 0; i < 4; i++)
++		mmc->capacity_gp[i] = 0;
++
++	if (mmc->read_bl_len > MMC_MAX_BLOCK_LEN)
++		mmc->read_bl_len = MMC_MAX_BLOCK_LEN;
++
++#if CONFIG_IS_ENABLED(MMC_WRITE)
++	if (mmc->write_bl_len > MMC_MAX_BLOCK_LEN)
++		mmc->write_bl_len = MMC_MAX_BLOCK_LEN;
++#endif
++
++	if ((mmc->dsr_imp) && (0xffffffff != mmc->dsr)) {
++		cmd.cmdidx = MMC_CMD_SET_DSR;
++		cmd.cmdarg = (mmc->dsr & 0xffff) << 16;
++		cmd.resp_type = MMC_RSP_NONE;
++		if (mmc_send_cmd(mmc, &cmd, NULL))
++			pr_warn("MMC: SET_DSR failed\n");
++	}
++
++	/* Select the card, and put it into Transfer Mode */
++	if (!mmc_host_is_spi(mmc)) { /* cmd not supported in spi */
++		cmd.cmdidx = MMC_CMD_SELECT_CARD;
++		cmd.resp_type = MMC_RSP_R1;
++		cmd.cmdarg = mmc->rca << 16;
++		err = mmc_send_cmd(mmc, &cmd, NULL);
++
++		if (err)
++			return err;
++	}
++
++	/*
++	 * For SD, its erase group is always one sector
++	 */
++#if CONFIG_IS_ENABLED(MMC_WRITE)
++	mmc->erase_grp_size = 1;
++#endif
++	mmc->part_config = MMCPART_NOAVAILABLE;
++
++	err = mmc_startup_v4(mmc);
++	if (err)
++		return err;
++
++	err = mmc_set_capacity(mmc, mmc_get_blk_desc(mmc)->hwpart);
++	if (err)
++		return err;
++
++#if CONFIG_IS_ENABLED(MMC_TINY)
++	mmc_set_clock(mmc, mmc->legacy_speed, false);
++	mmc_select_mode(mmc, MMC_LEGACY);
++	mmc_set_bus_width(mmc, 1);
++#else
++	if (IS_SD(mmc)) {
++		err = sd_get_capabilities(mmc);
++		if (err)
++			return err;
++		err = sd_select_mode_and_width(mmc, mmc->card_caps);
++	} else {
++		err = mmc_get_capabilities(mmc);
++		if (err)
++			return err;
++		err = mmc_select_mode_and_width(mmc, mmc->card_caps);
++	}
++#endif
++	if (err)
++		return err;
++
++	mmc->best_mode = mmc->selected_mode;
++
++	/* Fix the block length for DDR mode */
++	if (mmc->ddr_mode) {
++		mmc->read_bl_len = MMC_MAX_BLOCK_LEN;
++#if CONFIG_IS_ENABLED(MMC_WRITE)
++		mmc->write_bl_len = MMC_MAX_BLOCK_LEN;
++#endif
++	}
++
++	/* fill in device description */
++	bdesc = mmc_get_blk_desc(mmc);
++	bdesc->lun = 0;
++	bdesc->hwpart = 0;
++	bdesc->type = 0;
++	bdesc->blksz = mmc->read_bl_len;
++	bdesc->log2blksz = LOG2(bdesc->blksz);
++	bdesc->lba = lldiv(mmc->capacity, mmc->read_bl_len);
++#if !defined(CONFIG_SPL_BUILD) || \
++		(defined(CONFIG_SPL_LIBCOMMON_SUPPORT) && \
++		!CONFIG_IS_ENABLED(USE_TINY_PRINTF))
++	sprintf(bdesc->vendor, "Man %06x Snr %04x%04x",
++		mmc->cid[0] >> 24, (mmc->cid[2] & 0xffff),
++		(mmc->cid[3] >> 16) & 0xffff);
++	sprintf(bdesc->product, "%c%c%c%c%c%c", mmc->cid[0] & 0xff,
++		(mmc->cid[1] >> 24), (mmc->cid[1] >> 16) & 0xff,
++		(mmc->cid[1] >> 8) & 0xff, mmc->cid[1] & 0xff,
++		(mmc->cid[2] >> 24) & 0xff);
++	sprintf(bdesc->revision, "%d.%d", (mmc->cid[2] >> 20) & 0xf,
++		(mmc->cid[2] >> 16) & 0xf);
++#else
++	bdesc->vendor[0] = 0;
++	bdesc->product[0] = 0;
++	bdesc->revision[0] = 0;
++#endif
++
++#if !defined(CONFIG_DM_MMC) && (!defined(CONFIG_SPL_BUILD) || defined(CONFIG_SPL_LIBDISK_SUPPORT))
++	part_init(bdesc);
++#endif
++
++	return 0;
++}
++
++static int mmc_send_if_cond(struct mmc *mmc)
++{
++	struct mmc_cmd cmd;
++	int err;
++
++	cmd.cmdidx = SD_CMD_SEND_IF_COND;
++	/* We set the bit if the host supports voltages between 2.7 and 3.6 V */
++	cmd.cmdarg = ((mmc->cfg->voltages & 0xff8000) != 0) << 8 | 0xaa;
++	cmd.resp_type = MMC_RSP_R7;
++
++	err = mmc_send_cmd(mmc, &cmd, NULL);
++
++	if (err)
++		return err;
++
++	if ((cmd.response[0] & 0xff) != 0xaa)
++		return -EOPNOTSUPP;
++	else
++		mmc->version = SD_VERSION_2;
++
++	return 0;
++}
++
++#if !CONFIG_IS_ENABLED(DM_MMC)
++/* board-specific MMC power initializations. */
++__weak void board_mmc_power_init(void)
++{
++}
++#endif
++
++static int mmc_power_init(struct mmc *mmc)
++{
++#if CONFIG_IS_ENABLED(DM_MMC)
++#if CONFIG_IS_ENABLED(DM_REGULATOR)
++	int ret;
++
++	ret = device_get_supply_regulator(mmc->dev, "vmmc-supply",
++					  &mmc->vmmc_supply);
++	if (ret)
++		pr_debug("%s: No vmmc supply\n", mmc->dev->name);
++
++	ret = device_get_supply_regulator(mmc->dev, "vqmmc-supply",
++					  &mmc->vqmmc_supply);
++	if (ret)
++		pr_debug("%s: No vqmmc supply\n", mmc->dev->name);
++#endif
++#else /* !CONFIG_DM_MMC */
++	/*
++	 * Driver model should use a regulator, as above, rather than calling
++	 * out to board code.
++	 */
++	board_mmc_power_init();
++#endif
++	return 0;
++}
++
++/*
++ * put the host in the initial state:
++ * - turn on Vdd (card power supply)
++ * - configure the bus width and clock to minimal values
++ */
++static void mmc_set_initial_state(struct mmc *mmc)
++{
++	int err;
++
++	/* First try to set 3.3V. If it fails set to 1.8V */
++	err = mmc_set_signal_voltage(mmc, MMC_SIGNAL_VOLTAGE_330);
++	if (err != 0)
++		err = mmc_set_signal_voltage(mmc, MMC_SIGNAL_VOLTAGE_180);
++	if (err != 0)
++		pr_warn("mmc: failed to set signal voltage\n");
++
++	mmc_select_mode(mmc, MMC_LEGACY);
++	mmc_set_bus_width(mmc, 1);
++	mmc_set_clock(mmc, 0, MMC_CLK_ENABLE);
++}
++
++static int mmc_power_on(struct mmc *mmc)
++{
++#if CONFIG_IS_ENABLED(DM_MMC) && CONFIG_IS_ENABLED(DM_REGULATOR)
++	if (mmc->vmmc_supply) {
++		int ret = regulator_set_enable(mmc->vmmc_supply, true);
++
++		if (ret && ret != -EACCES) {
++			printf("Error enabling VMMC supply : %d\n", ret);
++			return ret;
++		}
++	}
++#endif
++	return 0;
++}
++
++static int mmc_power_off(struct mmc *mmc)
++{
++	mmc_set_clock(mmc, 0, MMC_CLK_DISABLE);
++#if CONFIG_IS_ENABLED(DM_MMC) && CONFIG_IS_ENABLED(DM_REGULATOR)
++	if (mmc->vmmc_supply) {
++		int ret = regulator_set_enable(mmc->vmmc_supply, false);
++
++		if (ret && ret != -EACCES) {
++			pr_debug("Error disabling VMMC supply : %d\n", ret);
++			return ret;
++		}
++	}
++#endif
++	return 0;
++}
++
++static int mmc_power_cycle(struct mmc *mmc)
++{
++	int ret;
++
++	ret = mmc_power_off(mmc);
++	if (ret)
++		return ret;
++
++	ret = mmc_host_power_cycle(mmc);
++	if (ret)
++		return ret;
++
++	/*
++	 * SD spec recommends at least 1ms of delay. Let's wait for 2ms
++	 * to be on the safer side.
++	 */
++	udelay(2000);
++	return mmc_power_on(mmc);
++}
++
++int mmc_get_op_cond(struct mmc *mmc, bool quiet)
++{
++	bool uhs_en = supports_uhs(mmc->cfg->host_caps);
++	int err;
++
++	if (mmc->has_init)
++		return 0;
++
++	err = mmc_power_init(mmc);
++	if (err)
++		return err;
++
++#ifdef CONFIG_MMC_QUIRKS
++	mmc->quirks = MMC_QUIRK_RETRY_SET_BLOCKLEN |
++		      MMC_QUIRK_RETRY_SEND_CID |
++		      MMC_QUIRK_RETRY_APP_CMD;
++#endif
++
++	err = mmc_power_cycle(mmc);
++	if (err) {
++		/*
++		 * if power cycling is not supported, we should not try
++		 * to use the UHS modes, because we wouldn't be able to
++		 * recover from an error during the UHS initialization.
++		 */
++		pr_debug("Unable to do a full power cycle. Disabling the UHS modes for safety\n");
++		uhs_en = false;
++		mmc->host_caps &= ~UHS_CAPS;
++		err = mmc_power_on(mmc);
++	}
++	if (err)
++		return err;
++
++#if CONFIG_IS_ENABLED(DM_MMC)
++	/*
++	 * Re-initialization is needed to clear old configuration for
++	 * mmc rescan.
++	 */
++	err = mmc_reinit(mmc);
++#else
++	/* made sure it's not NULL earlier */
++	err = mmc->cfg->ops->init(mmc);
++#endif
++	if (err)
++		return err;
++	mmc->ddr_mode = 0;
++
++retry:
++	mmc_set_initial_state(mmc);
++
++	/* Reset the Card */
++	err = mmc_go_idle(mmc);
++
++	if (err)
++		return err;
++
++	/* The internal partition reset to user partition(0) at every CMD0 */
++	mmc_get_blk_desc(mmc)->hwpart = 0;
++
++	/* Test for SD version 2 */
++	err = mmc_send_if_cond(mmc);
++
++	/* Now try to get the SD card's operating condition */
++	err = sd_send_op_cond(mmc, uhs_en);
++	if (err && uhs_en) {
++		uhs_en = false;
++		mmc_power_cycle(mmc);
++		goto retry;
++	}
++
++	/* If the command timed out, we check for an MMC card */
++	if (err == -ETIMEDOUT) {
++		err = mmc_send_op_cond(mmc);
++
++		if (err) {
++#if !defined(CONFIG_SPL_BUILD) || defined(CONFIG_SPL_LIBCOMMON_SUPPORT)
++			if (!quiet)
++				pr_err("Card did not respond to voltage select! : %d\n", err);
++#endif
++			return -EOPNOTSUPP;
++		}
++	}
++
++	return err;
++}
++
++int mmc_start_init(struct mmc *mmc)
++{
++	bool no_card;
++	int err = 0;
++
++	/*
++	 * all hosts are capable of 1 bit bus-width and able to use the legacy
++	 * timings.
++	 */
++	mmc->host_caps = mmc->cfg->host_caps | MMC_CAP(MMC_LEGACY) |
++			 MMC_MODE_1BIT;
++
++	if (IS_ENABLED(CONFIG_MMC_SPEED_MODE_SET)) {
++		if (mmc->user_speed_mode != MMC_MODES_END) {
++			int i;
++			/* set host caps */
++			if (mmc->host_caps & MMC_CAP(mmc->user_speed_mode)) {
++				/* Remove all existing speed capabilities */
++				for (i = MMC_LEGACY; i < MMC_MODES_END; i++)
++					mmc->host_caps &= ~MMC_CAP(i);
++				mmc->host_caps |= (MMC_CAP(mmc->user_speed_mode)
++						   | MMC_CAP(MMC_LEGACY) |
++						   MMC_MODE_1BIT);
++			} else {
++				pr_err("bus_mode requested is not supported\n");
++				return -EINVAL;
++			}
++		}
++	}
++#if CONFIG_IS_ENABLED(DM_MMC)
++	mmc_deferred_probe(mmc);
++#endif
++#if !defined(CONFIG_MMC_BROKEN_CD)
++	no_card = mmc_getcd(mmc) == 0;
++#else
++	no_card = 0;
++#endif
++#if !CONFIG_IS_ENABLED(DM_MMC)
++	/* we pretend there's no card when init is NULL */
++	no_card = no_card || (mmc->cfg->ops->init == NULL);
++#endif
++	if (no_card) {
++		mmc->has_init = 0;
++#if !defined(CONFIG_SPL_BUILD) || defined(CONFIG_SPL_LIBCOMMON_SUPPORT)
++		pr_err("MMC: no card present\n");
++#endif
++		return -ENOMEDIUM;
++	}
++
++	err = mmc_get_op_cond(mmc, false);
++
++	if (!err)
++		mmc->init_in_progress = 1;
++
++	return err;
++}
++
++static int mmc_complete_init(struct mmc *mmc)
++{
++	int err = 0;
++
++	mmc->init_in_progress = 0;
++	if (mmc->op_cond_pending)
++		err = mmc_complete_op_cond(mmc);
++
++	if (!err)
++		err = mmc_startup(mmc);
++	if (err)
++		mmc->has_init = 0;
++	else
++		mmc->has_init = 1;
++	return err;
++}
++
++int mmc_init(struct mmc *mmc)
++{
++	int err = 0;
++	__maybe_unused ulong start;
++#if CONFIG_IS_ENABLED(DM_MMC)
++	struct mmc_uclass_priv *upriv = dev_get_uclass_priv(mmc->dev);
++
++	upriv->mmc = mmc;
++#endif
++	if (mmc->has_init)
++		return 0;
++
++	start = get_timer(0);
++
++	if (!mmc->init_in_progress)
++		err = mmc_start_init(mmc);
++
++	if (!err)
++		err = mmc_complete_init(mmc);
++	if (err)
++		pr_info("%s: %d, time %lu\n", __func__, err, get_timer(start));
++
++	return err;
++}
++
++#if CONFIG_IS_ENABLED(MMC_UHS_SUPPORT) || \
++    CONFIG_IS_ENABLED(MMC_HS200_SUPPORT) || \
++    CONFIG_IS_ENABLED(MMC_HS400_SUPPORT)
++int mmc_deinit(struct mmc *mmc)
++{
++	u32 caps_filtered;
++
++	if (!mmc->has_init)
++		return 0;
++
++	if (IS_SD(mmc)) {
++		caps_filtered = mmc->card_caps &
++			~(MMC_CAP(UHS_SDR12) | MMC_CAP(UHS_SDR25) |
++			  MMC_CAP(UHS_SDR50) | MMC_CAP(UHS_DDR50) |
++			  MMC_CAP(UHS_SDR104));
++
++		return sd_select_mode_and_width(mmc, caps_filtered);
++	} else {
++		caps_filtered = mmc->card_caps &
++			~(MMC_CAP(MMC_HS_200) | MMC_CAP(MMC_HS_400) | MMC_CAP(MMC_HS_400_ES));
++
++		return mmc_select_mode_and_width(mmc, caps_filtered);
++	}
++}
++#endif
++
++int mmc_set_dsr(struct mmc *mmc, u16 val)
++{
++	mmc->dsr = val;
++	return 0;
++}
++
++/* CPU-specific MMC initializations */
++__weak int cpu_mmc_init(struct bd_info *bis)
++{
++	return -1;
++}
++
++/* board-specific MMC initializations. */
++__weak int board_mmc_init(struct bd_info *bis)
++{
++	return -1;
++}
++
++void mmc_set_preinit(struct mmc *mmc, int preinit)
++{
++	mmc->preinit = preinit;
++}
++
++#if CONFIG_IS_ENABLED(DM_MMC)
++static int mmc_probe(struct bd_info *bis)
++{
++	int ret, i;
++	struct uclass *uc;
++	struct udevice *dev;
++
++	ret = uclass_get(UCLASS_MMC, &uc);
++	if (ret)
++		return ret;
++
++	/*
++	 * Try to add them in sequence order. Really with driver model we
++	 * should allow holes, but the current MMC list does not allow that.
++	 * So if we request 0, 1, 3 we will get 0, 1, 2.
++	 */
++	for (i = 0; ; i++) {
++		ret = uclass_get_device_by_seq(UCLASS_MMC, i, &dev);
++		if (ret == -ENODEV)
++			break;
++	}
++	uclass_foreach_dev(dev, uc) {
++		ret = device_probe(dev);
++		if (ret)
++			pr_err("%s - probe failed: %d\n", dev->name, ret);
++	}
++
++	return 0;
++}
++#else
++static int mmc_probe(struct bd_info *bis)
++{
++	if (board_mmc_init(bis) < 0)
++		cpu_mmc_init(bis);
++
++	return 0;
++}
++#endif
++
++int mmc_initialize(struct bd_info *bis)
++{
++	static int initialized = 0;
++	int ret;
++	if (initialized)	/* Avoid initializing mmc multiple times */
++		return 0;
++	initialized = 1;
++
++#if !CONFIG_IS_ENABLED(BLK)
++#if !CONFIG_IS_ENABLED(MMC_TINY)
++	mmc_list_init();
++#endif
++#endif
++	ret = mmc_probe(bis);
++	if (ret)
++		return ret;
++
++#ifndef CONFIG_SPL_BUILD
++	print_mmc_devices(',');
++#endif
++
++	mmc_do_preinit();
++	return 0;
++}
++
++#if CONFIG_IS_ENABLED(DM_MMC)
++int mmc_init_device(int num)
++{
++	struct udevice *dev;
++	struct mmc *m;
++	int ret;
++
++	if (uclass_get_device_by_seq(UCLASS_MMC, num, &dev)) {
++		ret = uclass_get_device(UCLASS_MMC, num, &dev);
++		if (ret)
++			return ret;
++	}
++
++	m = mmc_get_mmc_dev(dev);
++	m->user_speed_mode = MMC_MODES_END; /* Initialising user set speed mode */
++
++	if (!m)
++		return 0;
++	if (m->preinit)
++		mmc_start_init(m);
++
++	return 0;
++}
++#endif
++
++#ifdef CONFIG_CMD_BKOPS_ENABLE
++int mmc_set_bkops_enable(struct mmc *mmc)
++{
++	int err;
++	ALLOC_CACHE_ALIGN_BUFFER(u8, ext_csd, MMC_MAX_BLOCK_LEN);
++
++	err = mmc_send_ext_csd(mmc, ext_csd);
++	if (err) {
++		puts("Could not get ext_csd register values\n");
++		return err;
++	}
++
++	if (!(ext_csd[EXT_CSD_BKOPS_SUPPORT] & 0x1)) {
++		puts("Background operations not supported on device\n");
++		return -EMEDIUMTYPE;
++	}
++
++	if (ext_csd[EXT_CSD_BKOPS_EN] & 0x1) {
++		puts("Background operations already enabled\n");
++		return 0;
++	}
++
++	err = mmc_switch(mmc, EXT_CSD_CMD_SET_NORMAL, EXT_CSD_BKOPS_EN, 1);
++	if (err) {
++		puts("Failed to enable manual background operations\n");
++		return err;
++	}
++
++	puts("Enabled manual background operations\n");
++
++	return 0;
++}
++#endif
++
++__weak int mmc_get_env_dev(void)
++{
++#ifdef CONFIG_SYS_MMC_ENV_DEV
++	return CONFIG_SYS_MMC_ENV_DEV;
++#else
++	return 0;
++#endif
++}
+--- a/drivers/mmc/mmc_write.c
++++ b/drivers/mmc/mmc_write.c
+@@ -0,0 +1,226 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Copyright 2008, Freescale Semiconductor, Inc
++ * Andy Fleming
++ *
++ * Based vaguely on the Linux code
++ */
++
++#include <config.h>
++#include <common.h>
++#include <blk.h>
++#include <dm.h>
++#include <part.h>
++#include <pwr_led.h>
++#include <div64.h>
++#include <linux/math64.h>
++#include "mmc_private.h"
++
++static ulong mmc_erase_t(struct mmc *mmc, ulong start, lbaint_t blkcnt)
++{
++	struct mmc_cmd cmd;
++	ulong end;
++	int err, start_cmd, end_cmd;
++
++	if (mmc->high_capacity) {
++		end = start + blkcnt - 1;
++	} else {
++		end = (start + blkcnt - 1) * mmc->write_bl_len;
++		start *= mmc->write_bl_len;
++	}
++
++	if (IS_SD(mmc)) {
++		start_cmd = SD_CMD_ERASE_WR_BLK_START;
++		end_cmd = SD_CMD_ERASE_WR_BLK_END;
++	} else {
++		start_cmd = MMC_CMD_ERASE_GROUP_START;
++		end_cmd = MMC_CMD_ERASE_GROUP_END;
++	}
++
++	cmd.cmdidx = start_cmd;
++	cmd.cmdarg = start;
++	cmd.resp_type = MMC_RSP_R1;
++
++	err = mmc_send_cmd(mmc, &cmd, NULL);
++	if (err)
++		goto err_out;
++
++	cmd.cmdidx = end_cmd;
++	cmd.cmdarg = end;
++
++	err = mmc_send_cmd(mmc, &cmd, NULL);
++	if (err)
++		goto err_out;
++
++	cmd.cmdidx = MMC_CMD_ERASE;
++	cmd.cmdarg = MMC_ERASE_ARG;
++	cmd.resp_type = MMC_RSP_R1b;
++
++	err = mmc_send_cmd(mmc, &cmd, NULL);
++	if (err)
++		goto err_out;
++
++	return 0;
++
++err_out:
++	puts("mmc erase failed\n");
++	return err;
++}
++
++#if CONFIG_IS_ENABLED(BLK)
++ulong mmc_berase(struct udevice *dev, lbaint_t start, lbaint_t blkcnt)
++#else
++ulong mmc_berase(struct blk_desc *block_dev, lbaint_t start, lbaint_t blkcnt)
++#endif
++{
++#if CONFIG_IS_ENABLED(BLK)
++	struct blk_desc *block_dev = dev_get_uclass_plat(dev);
++#endif
++	int dev_num = block_dev->devnum;
++	int err = 0;
++	u32 start_rem, blkcnt_rem;
++	struct mmc *mmc = find_mmc_device(dev_num);
++	lbaint_t blk = 0, blk_r = 0;
++	int timeout_ms = 1000;
++
++	if (!mmc)
++		return -1;
++
++	err = blk_select_hwpart_devnum(IF_TYPE_MMC, dev_num,
++				       block_dev->hwpart);
++	if (err < 0)
++		return -1;
++
++	/*
++	 * We want to see if the requested start or total block count are
++	 * unaligned.  We discard the whole numbers and only care about the
++	 * remainder.
++	 */
++	err = div_u64_rem(start, mmc->erase_grp_size, &start_rem);
++	err = div_u64_rem(blkcnt, mmc->erase_grp_size, &blkcnt_rem);
++	if (start_rem || blkcnt_rem)
++		printf("\n\nCaution! Your devices Erase group is 0x%x\n"
++		       "The erase range would be change to "
++		       "0x" LBAF "~0x" LBAF "\n\n",
++		       mmc->erase_grp_size, start & ~(mmc->erase_grp_size - 1),
++		       ((start + blkcnt + mmc->erase_grp_size)
++		       & ~(mmc->erase_grp_size - 1)) - 1);
++
++	while (blk < blkcnt) {
++		if (IS_SD(mmc) && mmc->ssr.au) {
++			blk_r = ((blkcnt - blk) > mmc->ssr.au) ?
++				mmc->ssr.au : (blkcnt - blk);
++		} else {
++			blk_r = ((blkcnt - blk) > mmc->erase_grp_size) ?
++				mmc->erase_grp_size : (blkcnt - blk);
++		}
++		err = mmc_erase_t(mmc, start + blk, blk_r);
++		if (err)
++			break;
++
++		blk += blk_r;
++
++		/* Waiting for the ready status */
++		if (mmc_poll_for_busy(mmc, timeout_ms))
++			return 0;
++	}
++
++	return blk;
++}
++
++static ulong mmc_write_blocks(struct mmc *mmc, lbaint_t start,
++		lbaint_t blkcnt, const void *src)
++{
++	struct mmc_cmd cmd;
++	struct mmc_data data;
++	int timeout_ms = 1000;
++
++	if ((start + blkcnt) > mmc_get_blk_desc(mmc)->lba) {
++		printf("MMC: block number 0x" LBAF " exceeds max(0x" LBAF ")\n",
++		       start + blkcnt, mmc_get_blk_desc(mmc)->lba);
++		return 0;
++	}
++
++	if (blkcnt == 0)
++		return 0;
++	else if (blkcnt == 1)
++		cmd.cmdidx = MMC_CMD_WRITE_SINGLE_BLOCK;
++	else
++		cmd.cmdidx = MMC_CMD_WRITE_MULTIPLE_BLOCK;
++
++	if (mmc->high_capacity)
++		cmd.cmdarg = start;
++	else
++		cmd.cmdarg = start * mmc->write_bl_len;
++
++	cmd.resp_type = MMC_RSP_R1;
++
++	data.src = src;
++	data.blocks = blkcnt;
++	data.blocksize = mmc->write_bl_len;
++	data.flags = MMC_DATA_WRITE;
++
++	if (mmc_send_cmd(mmc, &cmd, &data)) {
++		printf("mmc write failed\n");
++		return 0;
++	}
++
++	/* SPI multiblock writes terminate using a special
++	 * token, not a STOP_TRANSMISSION request.
++	 */
++	if (!mmc_host_is_spi(mmc) && blkcnt > 1) {
++		cmd.cmdidx = MMC_CMD_STOP_TRANSMISSION;
++		cmd.cmdarg = 0;
++		cmd.resp_type = MMC_RSP_R1b;
++		if (mmc_send_cmd(mmc, &cmd, NULL)) {
++			printf("mmc fail to send stop cmd\n");
++			return 0;
++		}
++	}
++
++	/* Waiting for the ready status */
++	if (mmc_poll_for_busy(mmc, timeout_ms))
++		return 0;
++
++	return blkcnt;
++}
++
++#if CONFIG_IS_ENABLED(BLK)
++ulong mmc_bwrite(struct udevice *dev, lbaint_t start, lbaint_t blkcnt,
++		 const void *src)
++#else
++ulong mmc_bwrite(struct blk_desc *block_dev, lbaint_t start, lbaint_t blkcnt,
++		 const void *src)
++#endif
++{
++#if CONFIG_IS_ENABLED(BLK)
++	struct blk_desc *block_dev = dev_get_uclass_plat(dev);
++#endif
++	int dev_num = block_dev->devnum;
++	lbaint_t cur, blocks_todo = blkcnt;
++	int err;
++
++	struct mmc *mmc = find_mmc_device(dev_num);
++	if (!mmc)
++		return 0;
++
++	err = blk_select_hwpart_devnum(IF_TYPE_MMC, dev_num, block_dev->hwpart);
++	if (err < 0)
++		return 0;
++
++	if (mmc_set_blocklen(mmc, mmc->write_bl_len))
++		return 0;
++
++	do {
++		pwr_led_blink_tick();
++		cur = (blocks_todo > mmc->cfg->b_max) ?
++			mmc->cfg->b_max : blocks_todo;
++		if (mmc_write_blocks(mmc, start, cur, src) != cur)
++			return 0;
++		blocks_todo -= cur;
++		start += cur;
++		src += cur * mmc->write_bl_len;
++	} while (blocks_todo > 0);
++
++	return blkcnt;
++}
+--- a/drivers/watchdog/wdt-uclass.c
++++ b/drivers/watchdog/wdt-uclass.c
+@@ -0,0 +1,190 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Copyright 2017 Google, Inc
++ */
++
++#define LOG_CATEGORY UCLASS_WDT
++
++#include <common.h>
++#include <dm.h>
++#include <errno.h>
++#include <hang.h>
++#include <log.h>
++#include <pwr_led.h>
++#include <time.h>
++#include <wdt.h>
++#include <asm/global_data.h>
++#include <dm/device-internal.h>
++#include <dm/lists.h>
++
++DECLARE_GLOBAL_DATA_PTR;
++
++#define WATCHDOG_TIMEOUT_SECS	(CONFIG_WATCHDOG_TIMEOUT_MSECS / 1000)
++
++/*
++ * Reset every 1000ms, or however often is required as indicated by a
++ * hw_margin_ms property.
++ */
++static ulong reset_period = 1000;
++
++int initr_watchdog(void)
++{
++	u32 timeout = WATCHDOG_TIMEOUT_SECS;
++	int ret;
++
++	/*
++	 * Init watchdog: This will call the probe function of the
++	 * watchdog driver, enabling the use of the device
++	 */
++	if (uclass_get_device_by_seq(UCLASS_WDT, 0,
++				     (struct udevice **)&gd->watchdog_dev)) {
++		debug("WDT:   Not found by seq!\n");
++		if (uclass_get_device(UCLASS_WDT, 0,
++				      (struct udevice **)&gd->watchdog_dev)) {
++			printf("WDT:   Not found!\n");
++			return 0;
++		}
++	}
++
++	if (CONFIG_IS_ENABLED(OF_CONTROL) && !CONFIG_IS_ENABLED(OF_PLATDATA)) {
++		timeout = dev_read_u32_default(gd->watchdog_dev, "timeout-sec",
++					       WATCHDOG_TIMEOUT_SECS);
++		reset_period = dev_read_u32_default(gd->watchdog_dev,
++						    "hw_margin_ms",
++						    4 * reset_period) / 4;
++	}
++
++	if (!IS_ENABLED(CONFIG_WATCHDOG_AUTOSTART)) {
++		printf("WDT:   Not starting\n");
++		return 0;
++	}
++
++	ret = wdt_start(gd->watchdog_dev, timeout * 1000, 0);
++	if (ret != 0) {
++		printf("WDT:   Failed to start\n");
++		return 0;
++	}
++
++	printf("WDT:   Started with%s servicing (%ds timeout)\n",
++	       IS_ENABLED(CONFIG_WATCHDOG) ? "" : "out", timeout);
++
++	return 0;
++}
++
++int wdt_start(struct udevice *dev, u64 timeout_ms, ulong flags)
++{
++	const struct wdt_ops *ops = device_get_ops(dev);
++	int ret;
++
++	if (!ops->start)
++		return -ENOSYS;
++
++	ret = ops->start(dev, timeout_ms, flags);
++	if (ret == 0)
++		gd->flags |= GD_FLG_WDT_READY;
++
++	return ret;
++}
++
++int wdt_stop(struct udevice *dev)
++{
++	const struct wdt_ops *ops = device_get_ops(dev);
++	int ret;
++
++	if (!ops->stop)
++		return -ENOSYS;
++
++	ret = ops->stop(dev);
++	if (ret == 0)
++		gd->flags &= ~GD_FLG_WDT_READY;
++
++	return ret;
++}
++
++int wdt_reset(struct udevice *dev)
++{
++	const struct wdt_ops *ops = device_get_ops(dev);
++
++	if (!ops->reset)
++		return -ENOSYS;
++
++	return ops->reset(dev);
++}
++
++int wdt_expire_now(struct udevice *dev, ulong flags)
++{
++	int ret = 0;
++	const struct wdt_ops *ops;
++
++	debug("WDT Resetting: %lu\n", flags);
++	ops = device_get_ops(dev);
++	if (ops->expire_now) {
++		return ops->expire_now(dev, flags);
++	} else {
++		if (!ops->start)
++			return -ENOSYS;
++
++		ret = ops->start(dev, 1, flags);
++		if (ret < 0)
++			return ret;
++
++		hang();
++	}
++
++	return ret;
++}
++
++#if defined(CONFIG_WATCHDOG)
++/*
++ * Called by macro WATCHDOG_RESET. This function be called *very* early,
++ * so we need to make sure, that the watchdog driver is ready before using
++ * it in this function.
++ */
++void watchdog_reset(void)
++{
++	static ulong next_reset;
++	ulong now;
++
++	pwr_led_blink_tick();
++
++	/* Exit if GD is not ready or watchdog is not initialized yet */
++	if (!gd || !(gd->flags & GD_FLG_WDT_READY))
++		return;
++
++	/* Do not reset the watchdog too often */
++	now = get_timer(0);
++	if (time_after_eq(now, next_reset)) {
++		next_reset = now + reset_period;
++		wdt_reset(gd->watchdog_dev);
++	}
++}
++#endif
++
++static int wdt_post_bind(struct udevice *dev)
++{
++#if defined(CONFIG_NEEDS_MANUAL_RELOC)
++	struct wdt_ops *ops = (struct wdt_ops *)device_get_ops(dev);
++	static int reloc_done;
++
++	if (!reloc_done) {
++		if (ops->start)
++			ops->start += gd->reloc_off;
++		if (ops->stop)
++			ops->stop += gd->reloc_off;
++		if (ops->reset)
++			ops->reset += gd->reloc_off;
++		if (ops->expire_now)
++			ops->expire_now += gd->reloc_off;
++
++		reloc_done++;
++	}
++#endif
++	return 0;
++}
++
++UCLASS_DRIVER(wdt) = {
++	.id		= UCLASS_WDT,
++	.name		= "watchdog",
++	.flags		= DM_UC_FLAG_SEQ_ALIAS,
++	.post_bind	= wdt_post_bind,
++};
+--- a/include/pwr_led.h
++++ b/include/pwr_led.h
+@@ -0,0 +1,40 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * Power LED indication helpers.
++ */
++
++#ifndef __PWR_LED_H__
++#define __PWR_LED_H__
++
++#if CONFIG_IS_ENABLED(PWR_LED_BLINK)
++/** pwr_led_set() - switch the power LED on or off */
++void pwr_led_set(bool on);
++
++/**
++ * pwr_led_blink_start() - start blinking the power LED
++ * @period_ms: duration of one on/off cycle, 0 for
++ *	       CONFIG_PWR_LED_BLINK_PERIOD_MS
++ *
++ * The LED is only toggled from pwr_led_blink_tick(), which the flashing code
++ * paths call while they are busy.
++ */
++void pwr_led_blink_start(ulong period_ms);
++
++/** pwr_led_blink_stop() - stop blinking and switch the power LED off */
++void pwr_led_blink_stop(void);
++
++/**
++ * pwr_led_blink_tick() - toggle the power LED when the blink period elapsed
++ *
++ * Does nothing unless blinking was started. Meant to be called repeatedly
++ * from busy loops, e.g. while an image is written to the flash.
++ */
++void pwr_led_blink_tick(void);
++#else
++static inline void pwr_led_set(bool on) { }
++static inline void pwr_led_blink_start(ulong period_ms) { }
++static inline void pwr_led_blink_stop(void) { }
++static inline void pwr_led_blink_tick(void) { }
++#endif
++
++#endif /* __PWR_LED_H__ */

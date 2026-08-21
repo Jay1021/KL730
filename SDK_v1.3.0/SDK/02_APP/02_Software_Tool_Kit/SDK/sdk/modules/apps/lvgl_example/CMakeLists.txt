@@ -1,0 +1,6 @@
+add_executable(lvgl_example lvgl_example.c fec_api.c)
+target_link_libraries(lvgl_example PRIVATE msgbroker iniparser lvgl util vmf)
+target_compile_definitions(lvgl_example PRIVATE _GNU_SOURCE)
+
+add_executable(lvgl_example_msg_sender lvgl_example_msg_sender.c)
+target_link_libraries(lvgl_example_msg_sender PRIVATE msgbroker vmf)

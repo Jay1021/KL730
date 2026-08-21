@@ -1,0 +1,35 @@
+!<thin>
+//                                              332       `
+hdmi.o/
+console/dummycon.o/
+logo/logo.o/
+logo/logo_linux_clut224.o/
+backlight/backlight.o/
+fbdev/core/fb_cmdline.o/
+fbdev/core/fb_notify.o/
+fbdev/core/fbmem.o/
+fbdev/core/fbmon.o/
+fbdev/core/fbcmap.o/
+fbdev/core/fbsysfs.o/
+fbdev/core/modedb.o/
+fbdev/core/fbcvt.o/
+fbdev/core/fbcon.o/
+fbdev/core/bitblit.o/
+fbdev/core/softcursor.o/
+
+/0              0           0     0     644     104496    `
+/8              0           0     0     644     26792     `
+/28             0           0     0     644     19512     `
+/41             0           0     0     644     11688     `
+/68             0           0     0     644     85848     `
+/91             0           0     0     644     33120     `
+/116            0           0     0     644     30800     `
+/140            0           0     0     644     129464    `
+/160            0           0     0     644     68224     `
+/180            0           0     0     644     62448     `
+/201            0           0     0     644     59096     `
+/223            0           0     0     644     68232     `
+/244            0           0     0     644     38888     `
+/264            0           0     0     644     172208    `
+/284            0           0     0     644     23832     `
+/306            0           0     0     644     9352      `

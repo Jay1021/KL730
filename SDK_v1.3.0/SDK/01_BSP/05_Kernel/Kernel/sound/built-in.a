@@ -1,0 +1,63 @@
+!<thin>
+//                                              464       `
+sound_core.o/
+core/sound.o/
+core/init.o/
+core/memory.o/
+core/control.o/
+core/misc.o/
+core/device.o/
+core/info.o/
+core/ctljack.o/
+core/jack.o/
+core/timer.o/
+core/pcm.o/
+core/pcm_native.o/
+core/pcm_lib.o/
+core/pcm_misc.o/
+core/pcm_memory.o/
+core/memalloc.o/
+core/pcm_timer.o/
+soc/soc-core.o/
+soc/soc-dapm.o/
+soc/soc-jack.o/
+soc/soc-utils.o/
+soc/soc-dai.o/
+soc/soc-component.o/
+soc/soc-pcm.o/
+soc/soc-devres.o/
+soc/soc-ops.o/
+soc/soc-link.o/
+soc/soc-card.o/
+last.o/
+
+/0              0           0     0     644     22792     `
+/14             0           0     0     644     45472     `
+/28             0           0     0     644     106608    `
+/41             0           0     0     644     27248     `
+/56             0           0     0     644     196320    `
+/72             0           0     0     644     33576     `
+/85             0           0     0     644     41488     `
+/100            0           0     0     644     83336     `
+/113            0           0     0     644     21160     `
+/129            0           0     0     644     49512     `
+/142            0           0     0     644     194360    `
+/156            0           0     0     644     117928    `
+/168            0           0     0     644     314744    `
+/187            0           0     0     644     171312    `
+/203            0           0     0     644     44528     `
+/220            0           0     0     644     56656     `
+/239            0           0     0     644     70152     `
+/256            0           0     0     644     11536     `
+/274            0           0     0     644     223728    `
+/290            0           0     0     644     269072    `
+/306            0           0     0     644     61272     `
+/322            0           0     0     644     42184     `
+/339            0           0     0     644     84256     `
+/354            0           0     0     644     132648    `
+/375            0           0     0     644     173744    `
+/390            0           0     0     644     31000     `
+/408            0           0     0     644     67704     `
+/423            0           0     0     644     35544     `
+/439            0           0     0     644     44920     `
+/455            0           0     0     644     18000     `

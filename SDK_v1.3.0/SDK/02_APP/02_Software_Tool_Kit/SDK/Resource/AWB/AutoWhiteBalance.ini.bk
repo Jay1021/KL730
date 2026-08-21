@@ -1,0 +1,15 @@
+;; ---------------------------------------------------------------------------------------------------------
+;; AWB Library load file priority:
+;; 	
+;; 	(1) Load AutoWhiteBalance_M_N.ini matching current settings (if exists).
+;; 	
+;; 	(2) Load default AutoWhiteBalance.ini.
+;; 
+;; [AutoWhiteBalance_M_N.ini] 
+;; 	--> are tuned based on the dwAIScene(M) & dwPQMode(N) settings.
+;; 	
+;; 	--> " M " means the current dwAIScene value comes from "Resource/AutoScene/autoscene_conf.ini" file; 
+;; 	--> " N " means the current dwPQMode value comes from "Resource/AutoScene/autoscene_conf.ini" file. 
+;; 
+;; [AutoWhiteBalance.ini] is the default INI file.
+;; ---------------------------------------------------------------------------------------------------------

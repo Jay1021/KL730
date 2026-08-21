@@ -1,0 +1,138 @@
+echo "=================================================="
+echo "=====         KL730 Auto-Burn Start          ====="
+echo "=================================================="
+echo "[*] Initializing SD Card..."
+mmc rescan
+
+echo "[*] Setting up partition layout..."
+setenv mtdids 'nand0=spi_nand'
+setenv mtdparts 'mtdparts=spi_nand:512K@0x00000000(blx_a),1024K@0x240000(u-boot_a),512K@0x140000(env_a),512K@0x1C0000(dtb_a),18944K@0x340000(kernel_a),24M@0x1DC0000(rootfs_a),207104K@0x35C0000(ubifs_a)'
+saveenv
+
+setenv burn_ok 1
+
+echo "[*] Wiping entire Flash (256MB)..."
+nand erase 0x0 0x10000000
+
+echo ""
+echo "[*] Flashing BLX..."
+if fatload mmc 0:0 0xa00000 signed_2k_blx_dq_swap_1_standard-v20250611.bin; then
+    mtd erase blx_a
+    if mtd write blx_a 0xa00000 0x0 0x${filesize}; then
+        echo "[V] BLX flash OK"
+    else
+        echo "[X] BLX flash FAILED"
+        setenv burn_ok 0
+    fi
+else
+    echo "[X] Failed to load BLX file"
+    setenv burn_ok 0
+fi
+
+echo ""
+echo "[*] Flashing U-Boot..."
+if fatload mmc 0:0 0xa00000 signed_u-boot_spinand0_boot.bin; then
+    mtd erase u-boot_a
+    if mtd write u-boot_a 0xa00000 0x0 0x${filesize}; then
+        echo "[V] U-Boot flash OK"
+    else
+        echo "[X] U-Boot flash FAILED"
+        setenv burn_ok 0
+    fi
+else
+    echo "[X] Failed to load U-Boot file"
+    setenv burn_ok 0
+fi
+
+echo ""
+echo "[*] Flashing Custom Env..."
+if fatload mmc 0:0 0xa00000 uboot-msi-5t09-v20260204.env; then
+    mtd erase env_a
+    if mtd write env_a 0xa00000 0x0 0x${filesize}; then
+        echo "[V] Custom Env flash OK"
+    else
+        echo "[X] Custom Env flash FAILED"
+        setenv burn_ok 0
+    fi
+else
+    echo "[X] Failed to load Custom Env file"
+    setenv burn_ok 0
+fi
+
+echo ""
+echo "[*] Flashing DTB..."
+if fatload mmc 0:0 0xa00000 leipzig.dtb; then
+    mtd erase dtb_a
+    if mtd write dtb_a 0xa00000 0x0 0x${filesize}; then
+        echo "[V] DTB flash OK"
+    else
+        echo "[X] DTB flash FAILED"
+        setenv burn_ok 0
+    fi
+else
+    echo "[X] Failed to load DTB file"
+    setenv burn_ok 0
+fi
+
+echo ""
+echo "[*] Flashing Kernel..."
+if fatload mmc 0:0 0xa00000 Image; then
+    mtd erase kernel_a
+    if mtd write kernel_a 0xa00000 0x0 0x${filesize}; then
+        echo "[V] Kernel flash OK"
+    else
+        echo "[X] Kernel flash FAILED"
+        setenv burn_ok 0
+    fi
+else
+    echo "[X] Failed to load Kernel file"
+    setenv burn_ok 0
+fi
+
+echo ""
+echo "[*] Flashing RootFS..."
+if fatload mmc 0:0 0xa00000 rootfs.squashfs; then
+    mtd erase rootfs_a
+    if mtd write rootfs_a 0xa00000 0x0 0x${filesize}; then
+        echo "[V] RootFS flash OK"
+    else
+        echo "[X] RootFS flash FAILED"
+        setenv burn_ok 0
+    fi
+else
+    echo "[X] Failed to load RootFS file"
+    setenv burn_ok 0
+fi
+
+echo ""
+echo "[*] Flashing Application (UBIFS)..."
+if fatload mmc 0:0 0xa00000 msi_e_mirror_ubifs.img; then
+    mtd erase ubifs_a
+    if mtd write ubifs_a 0xa00000 0x0 0x${filesize}; then
+        echo "[V] Application flash OK"
+    else
+        echo "[X] Application flash FAILED"
+        setenv burn_ok 0
+    fi
+else
+    echo "[X] Failed to load Application file"
+    setenv burn_ok 0
+fi
+
+if itest ${burn_ok} == 1; then
+    echo ""
+    echo "==================================================="
+    echo "=====            FLASH SUCCESS !!!            ====="
+    echo "==================================================="
+    echo ""
+else
+    echo ""
+    echo "==================================================="
+    echo "=====             FLASH FAILED !!!            ====="
+    echo "==================================================="
+    echo ""
+fi
+
+echo "[*] Please remove the SD card and power off the device. Rebooting in 10s..."
+sleep 10
+reset

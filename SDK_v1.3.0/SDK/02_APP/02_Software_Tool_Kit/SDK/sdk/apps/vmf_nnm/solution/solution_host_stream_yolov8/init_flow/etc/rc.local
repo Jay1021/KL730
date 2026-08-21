@@ -1,0 +1,12 @@
+#!/bin/sh
+cd /mnt/flash/leipzig/drivers/;
+sh driver.sh;
+#cd /mnt/flash/leipzig/;
+#sh ./start.sh;
+
+# "PLUS FW PART"
+# enable auto reboot when kernel panic
+echo 3 > /proc/sys/kernel/panic
+
+echo "plus host_stream_init"
+sh /mnt/flash/etc/plus_host_stream_init.sh

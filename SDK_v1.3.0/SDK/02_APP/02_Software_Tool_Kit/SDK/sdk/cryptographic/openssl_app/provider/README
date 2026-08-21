@@ -1,0 +1,3 @@
+Note:
+    openssl_cipher.c and openssl_hash.c are examples for teaching how to write a high-level user 
+    application (cipher/hash) involving with the SecretSkin library.

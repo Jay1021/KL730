@@ -1,0 +1,23 @@
+!<thin>
+//                                              130       `
+core.o/
+dummy.o/
+fixed-helper.o/
+helpers.o/
+devres.o/
+irq_helpers.o/
+of_regulator.o/
+fixed.o/
+gpio-regulator.o/
+pwm-regulator.o/
+
+/0              0           0     0     644     375712    `
+/8              0           0     0     644     33312     `
+/17             0           0     0     644     9736      `
+/33             0           0     0     644     76008     `
+/44             0           0     0     644     66672     `
+/54             0           0     0     644     50448     `
+/69             0           0     0     644     64528     `
+/85             0           0     0     644     49224     `
+/94             0           0     0     644     51688     `
+/112            0           0     0     644     56488     `

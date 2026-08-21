@@ -1,0 +1,21 @@
+!<thin>
+//                                              160       `
+irqchip.o/
+irq-gic.o/
+irq-gic-common.o/
+irq-gic-v3.o/
+irq-gic-v3-mbi.o/
+irq-gic-v3-its.o/
+irq-gic-v3-its-platform-msi.o/
+irq-gic-v4.o/
+irq-partition-percpu.o/
+
+/0              0           0     0     644     21344     `
+/11             0           0     0     644     149344    `
+/22             0           0     0     644     28144     `
+/40             0           0     0     644     190352    `
+/54             0           0     0     644     46352     `
+/72             0           0     0     644     421304    `
+/90             0           0     0     644     31192     `
+/121            0           0     0     644     42624     `
+/135            0           0     0     644     46120     `

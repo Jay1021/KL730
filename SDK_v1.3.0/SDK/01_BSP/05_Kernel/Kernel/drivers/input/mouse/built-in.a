@@ -1,0 +1,20 @@
+!<thin>
+//                                              116       `
+psmouse-base.o/
+synaptics.o/
+focaltech.o/
+alps.o/
+byd.o/
+logips2pp.o/
+trackpoint.o/
+cypress_ps2.o/
+psmouse-smbus.o/
+/0              0           0     0     644     129736    `
+/16             0           0     0     644     114928    `
+/29             0           0     0     644     37232     `
+/42             0           0     0     644     140840    `
+/50             0           0     0     644     23736     `
+/57             0           0     0     644     33896     `
+/70             0           0     0     644     52752     `
+/84             0           0     0     644     47320     `
+/99             0           0     0     644     53032     `

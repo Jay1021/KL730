@@ -1,0 +1,58 @@
+!<thin>
+//                                              440       `
+scsi.o/
+hosts.o/
+scsi_ioctl.o/
+scsicam.o/
+scsi_error.o/
+scsi_lib.o/
+scsi_lib_dma.o/
+scsi_scan.o/
+scsi_sysfs.o/
+scsi_devinfo.o/
+scsi_sysctl.o/
+scsi_debugfs.o/
+scsi_trace.o/
+scsi_logging.o/
+scsi_pm.o/
+scsi_common.o/
+scsi_transport_sas.o/
+libsas/sas_init.o/
+libsas/sas_phy.o/
+libsas/sas_port.o/
+libsas/sas_event.o/
+libsas/sas_discover.o/
+libsas/sas_expander.o/
+libsas/sas_scsi_host.o/
+libsas/sas_task.o/
+libsas/sas_host_smp.o/
+sd.o/
+sd_dif.o/
+/0              0           0     0     644     80960     `
+/8              0           0     0     644     87040     `
+/17             0           0     0     644     98584     `
+/31             0           0     0     644     35928     `
+/42             0           0     0     644     149904    `
+/56             0           0     0     644     250696    `
+/68             0           0     0     644     26320     `
+/84             0           0     0     644     122720    `
+/97             0           0     0     644     170496    `
+/111            0           0     0     644     74352     `
+/127            0           0     0     644     26024     `
+/142            0           0     0     644     27512     `
+/158            0           0     0     644     9744      `
+/172            0           0     0     644     56776     `
+/188            0           0     0     644     41448     `
+/199            0           0     0     644     33024     `
+/214            0           0     0     644     181232    `
+/236            0           0     0     644     139072    `
+/255            0           0     0     644     67704     `
+/273            0           0     0     644     84472     `
+/292            0           0     0     644     93096     `
+/312            0           0     0     644     87152     `
+/335            0           0     0     644     123240    `
+/358            0           0     0     644     167640    `
+/382            0           0     0     644     61640     `
+/401            0           0     0     644     70248     `
+/424            0           0     0     644     236032    `
+/430            0           0     0     644     10816     `

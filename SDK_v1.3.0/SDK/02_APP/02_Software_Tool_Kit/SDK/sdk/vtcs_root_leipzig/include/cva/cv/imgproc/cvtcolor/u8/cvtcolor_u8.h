@@ -1,0 +1,44 @@
+#ifndef CVTCOLOR_U8
+#define CVTCOLOR_U8
+
+#include <stdint.h>
+
+#define CVTCOLOR_U8_SRC_BYTE 1
+#define CVTCOLOR_U8_DST_BYTE 1
+
+#define CVTCOLOR_U8_RES_CNT 4
+
+typedef enum {
+	CVTCOLOR_U8_NM12_RGB3,
+	CVTCOLOR_U8_NM12_RGB4,
+
+	CVTCOLOR_U8_RGB3_NM12,
+	CVTCOLOR_U8_RGB3_YM12,
+
+	CVTCOLOR_U8_RGB4_YM12,
+
+	CVTCOLOR_U8_YM12_RGB3,
+	CVTCOLOR_U8_YM12_RGB4,
+	CVTCOLOR_U8_YM12_YUYV,
+
+	CVTCOLOR_U8_YUYV_RGB3,
+	CVTCOLOR_U8_YUYV_RGB4,
+	CVTCOLOR_U8_YUYV_YM12,
+
+	CVTCOLOR_U8_MAX_CNT
+} CVTCOLOR_U8_MODE;
+
+typedef struct cvtcolor_u8_data_t {
+	uint32_t dwImgW;
+	uint32_t dwImgH;
+
+	uint8_t *apbyInBuf[3];
+	uint32_t adwInStride[3];
+
+	uint8_t *apbyOutBuf[3];
+	uint32_t adwOutStride[3];
+
+	CVTCOLOR_U8_MODE eMode;
+} CVTCOLOR_U8_DATA_T;
+
+#endif

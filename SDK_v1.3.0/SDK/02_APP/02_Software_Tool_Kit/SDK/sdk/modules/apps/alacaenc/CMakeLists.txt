@@ -1,0 +1,5 @@
+add_executable(alacaenc_mmap alac_aenc_mmap.cpp)
+target_link_libraries(alacaenc_mmap PRIVATE alac atk_audio_utils_mmap msgbroker util)
+
+add_executable(playback_alac_mmap playback_alac_mmap.cpp)
+target_link_libraries(playback_alac_mmap PRIVATE atk_audio_utils_mmap asound util msgbroker alac)

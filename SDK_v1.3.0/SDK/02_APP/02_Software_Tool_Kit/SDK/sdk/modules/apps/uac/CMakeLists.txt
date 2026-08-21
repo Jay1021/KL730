@@ -1,0 +1,2 @@
+add_executable(uac_service uac_service.cpp)
+target_link_libraries(uac_service PRIVATE atk_audio_utils_mmap util)

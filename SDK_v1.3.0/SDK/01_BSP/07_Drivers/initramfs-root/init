@@ -1,0 +1,40 @@
+#!/bin/busybox sh
+
+#/bin/busybox echo "--- [Initramfs] Stage 1: Mounting ---"
+#/bin/busybox mount -t proc none /proc
+#/bin/busybox mount -t sysfs none /sys
+#/bin/busybox mount -t devtmpfs none /dev
+
+#/bin/busybox echo "--- [Initramfs] Stage 2: Loading Drivers ---"
+
+#/bin/busybox echo "Loading vpl_edmc..."
+#/bin/busybox insmod /lib/modules/vpl_edmc.ko
+#/bin/busybox echo "Loading vpl_dmac..."
+#/bin/busybox insmod /lib/modules/vpl_dmac.ko
+#/bin/busybox echo "Loading vpl_voc2..."
+#/bin/busybox insmod /lib/modules/vpl_voc2.ko
+#/bin/busybox echo "Loading dw_dsi..."
+#/bin/busybox insmod /lib/modules/dw_dsi.ko
+#/bin/busybox echo "Loading sn65dsi84..."
+#/bin/busybox insmod /lib/modules/sn65dsi84.ko
+
+#/bin/busybox echo "--- [Initramfs] Stage 3: Backlight ---"
+#echo 85 > /sys/class/gpio/export
+#echo out > /sys/class/gpio/gpio85/direction
+#echo 1 > /sys/class/gpio/gpio85/value
+
+#/bin/busybox echo "--- [Initramfs] Stage 4: Mounting Rootfs ---"
+#/bin/busybox mount -t squashfs /dev/mtdblock4 /mnt/root
+
+#/bin/busybox echo "--- [Initramfs] Stage 5: Switch Root ---"
+#exec /bin/busybox switch_root /mnt/root /sbin/init
+#
+
+exec > /dev/console 2>&1
+mount -t devtmpfs none /dev
+mknod /dev/console c 5 1
+echo ">>> STAGE: LOADING DRIVERS <<<"
+echo ">>> STAGE: MOUNTING FS <<<"
+echo ">>> STAGE: REACHED END <<<"
+/bin/busybox sh
+

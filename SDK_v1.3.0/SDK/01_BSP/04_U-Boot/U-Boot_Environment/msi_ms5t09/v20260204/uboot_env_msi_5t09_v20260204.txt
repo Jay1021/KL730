@@ -1,0 +1,21 @@
+baudrate=115200
+bootcmd=run setargs;mtd read kernel_a 0x80000;mtd read dtb_a 0x2a00000;booti 0x80000 - 0x2a00000
+bootdelay=0
+ethact=ethernet@c4000000
+ethaddr=00:00:00:00:00:00
+fastboot_bootcmd=echo OK
+fdt_high=0xFFFFFFFFFFFFFFFF
+fdtcontroladdr=7fb26f20
+gatewayip=172.23.0.1
+ipaddr=172.23.200.224
+mem=1024M
+mtdids=nand0=spi_nand
+mtdparts=mtdparts=spi_nand:512K@0x00000000(blx_a),1024K@0x240000(u-boot_a),512K@0x140000(env_a),512K@0x1C0000(dtb_a),18944K@0x340000(kernel_a),24M@0x1DC0000(rootfs_a),207104K@0x35C0000(ubifs_a)
+netmask=255.255.0.0
+phy_mode=rgmii-rxid
+root=/dev/mtdblock4
+serverip=172.17.0.12
+setargs=setenv bootargs root=${root} mem=${mem} console=0,${baudrate} phy_mode=${phy_mode} earlycon quiet
+stderr=serial@c5600000
+stdin=serial@c5600000
+stdout=serial@c5600000

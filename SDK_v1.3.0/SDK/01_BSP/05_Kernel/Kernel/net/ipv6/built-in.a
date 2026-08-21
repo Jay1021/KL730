@@ -1,0 +1,21 @@
+!<thin>
+//                                              140       `
+addrconf_core.o/
+exthdrs_core.o/
+ip6_checksum.o/
+ip6_icmp.o/
+output_core.o/
+protocol.o/
+ip6_offload.o/
+tcpv6_offload.o/
+exthdrs_offload.o/
+
+/0              0           0     0     644     53776     `
+/17             0           0     0     644     26960     `
+/33             0           0     0     644     27048     `
+/49             0           0     0     644     4040      `
+/61             0           0     0     644     30936     `
+/76             0           0     0     644     19056     `
+/88             0           0     0     644     51496     `
+/103            0           0     0     644     23152     `
+/120            0           0     0     644     8192      `

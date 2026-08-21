@@ -1,0 +1,70 @@
+!<thin>
+//                                              622       `
+usbstring.o/
+config.o/
+epautoconf.o/
+composite.o/
+functions.o/
+configfs.o/
+u_f.o/
+udc/core.o/
+udc/trace.o/
+function/f_acm.o/
+function/f_loopback.o/
+function/f_sourcesink.o/
+function/u_serial.o/
+function/f_serial.o/
+function/f_obex.o/
+function/u_ether.o/
+function/f_ncm.o/
+function/f_ecm.o/
+function/f_eem.o/
+function/f_subset.o/
+function/f_rndis.o/
+function/rndis.o/
+function/f_mass_storage.o/
+function/storage_common.o/
+function/f_fs.o/
+function/u_audio.o/
+function/f_uac1.o/
+function/f_uac2.o/
+function/f_uvc.o/
+function/uvc_queue.o/
+function/uvc_v4l2.o/
+function/uvc_video.o/
+function/uvc_configfs.o/
+function/f_hid.o/
+/0              0           0     0     644     25248     `
+/13             0           0     0     644     42568     `
+/23             0           0     0     644     27912     `
+/37             0           0     0     644     150488    `
+/50             0           0     0     644     33848     `
+/63             0           0     0     644     162000    `
+/75             0           0     0     644     25120     `
+/82             0           0     0     644     135856    `
+/94             0           0     0     644     3736      `
+/107            0           0     0     644     55176     `
+/125            0           0     0     644     51192     `
+/148            0           0     0     644     73248     `
+/173            0           0     0     644     99984     `
+/194            0           0     0     644     43008     `
+/215            0           0     0     644     44856     `
+/234            0           0     0     644     103952    `
+/254            0           0     0     644     91416     `
+/272            0           0     0     644     54088     `
+/290            0           0     0     644     48704     `
+/308            0           0     0     644     37808     `
+/329            0           0     0     644     72264     `
+/349            0           0     0     644     60576     `
+/367            0           0     0     644     189592    `
+/394            0           0     0     644     68040     `
+/421            0           0     0     644     222840    `
+/438            0           0     0     644     84016     `
+/458            0           0     0     644     131152    `
+/477            0           0     0     644     146368    `
+/496            0           0     0     644     81016     `
+/514            0           0     0     644     52880     `
+/536            0           0     0     644     73392     `
+/557            0           0     0     644     55616     `
+/579            0           0     0     644     271184    `
+/604            0           0     0     644     111528    `

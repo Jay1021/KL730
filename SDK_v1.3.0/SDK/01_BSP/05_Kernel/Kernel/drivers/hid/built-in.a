@@ -1,0 +1,14 @@
+!<thin>
+//                                              86        `
+hid-core.o/
+hid-input.o/
+hid-quirks.o/
+hid-debug.o/
+hid-generic.o/
+usbhid/hid-core.o/
+/0              0           0     0     644     178336    `
+/12             0           0     0     644     134552    `
+/25             0           0     0     644     46680     `
+/39             0           0     0     644     122384    `
+/52             0           0     0     644     24288     `
+/67             0           0     0     644     176304    `

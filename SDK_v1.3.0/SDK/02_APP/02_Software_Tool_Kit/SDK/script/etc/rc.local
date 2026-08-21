@@ -1,0 +1,7 @@
+#!/bin/sh -ex
+(
+cd $(dirname $(realpath $0))
+../leipzig/drivers/driver.sh
+lsmod
+../leipzig/start.sh
+)

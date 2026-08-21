@@ -1,0 +1,47 @@
+!<thin>
+//                                              360       `
+input.o/
+input-compat.o/
+input-mt.o/
+input-poller.o/
+ff-core.o/
+touchscreen.o/
+ff-memless.o/
+matrix-keymap.o/
+vivaldi-fmap.o/
+input-leds.o/
+evdev.o/
+keyboard/atkbd.o/
+keyboard/gpio_keys.o/
+mouse/psmouse-base.o/
+mouse/synaptics.o/
+mouse/focaltech.o/
+mouse/alps.o/
+mouse/byd.o/
+mouse/logips2pp.o/
+mouse/trackpoint.o/
+mouse/cypress_ps2.o/
+mouse/psmouse-smbus.o/
+
+/0              0           0     0     644     209976    `
+/9              0           0     0     644     29168     `
+/25             0           0     0     644     45800     `
+/37             0           0     0     644     38328     `
+/53             0           0     0     644     35720     `
+/64             0           0     0     644     31648     `
+/79             0           0     0     644     55192     `
+/93             0           0     0     644     29840     `
+/110            0           0     0     644     18336     `
+/126            0           0     0     644     35064     `
+/140            0           0     0     644     135624    `
+/149            0           0     0     644     122816    `
+/167            0           0     0     644     87088     `
+/189            0           0     0     644     129736    `
+/211            0           0     0     644     114928    `
+/230            0           0     0     644     37232     `
+/249            0           0     0     644     140840    `
+/263            0           0     0     644     23736     `
+/276            0           0     0     644     33896     `
+/295            0           0     0     644     52752     `
+/315            0           0     0     644     47320     `
+/336            0           0     0     644     53032     `

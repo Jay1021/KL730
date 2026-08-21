@@ -1,0 +1,35 @@
+PS D:\kneron_plus_enterprise_v2.3.0\build\bin> .\scan_devices.exe
+scanning kneron devices ...
+number of Kneron devices found: 1
+listing devices infomation as follows:
+[0] scan_index: '0'
+[0] port ID: '57'
+[0] product_id: '0x732' (KL730)
+[0] USB link speed: 'Super-Speed'
+[0] USB port path: '1-14'
+[0] kn_number: '0x 9011004'
+[0] Connectable: 'True'
+[0] Firmware: 'KDP2 Loader/L'
+
+#Launch PLUS example: kl730_demo_hico_cam_inference
+PS D:\kneron_plus_enterprise_v2.3.0\build\bin> .\kl730_demo_hico_cam_inference.exe
+connect device ... OK
+[warnning] The version of firmware (1.0.0.411) on the port ID 57 is not the corresponding version for this Kneron PLUS (1.0.0.402).
+upload firmware ... OK
+upload model ... OK
+send customized command ... OK
+disconnecting device ...
+
+#Terminate kp_firmware and back to kp_loader mode
+PS D:\kneron_plus_enterprise_v2.3.0\build\bin> .\generic_command.exe -target KL730 -cmd reboot
+[note - using default parameter values if no value is passed]
+-target: [target platform] (KL520, KL720, KL630, KL730, KL830) = KL730 (default: KL520)
+-sidx  : [scan index] = default (specified scan index) (default: scan index of the first scanned Kneron device)
+-port  : [port id] = default (specified port id) (default: port ID of the first scanned Kneron device)
+         Notice that scan index has higher priority than port id
+-cmd   : [command type] (system-showSystemInfo, model-showModelInfo, reboot, shutdown) = reboot (default: system)
+         Notice that shutdown command is not supported by KL720
+connect target: index '0', port ID '57'
+connect device ... OK
+reboot device ... OK
+disconnecting device ...

@@ -1,0 +1,25 @@
+!<thin>
+//                                              280       `
+inv_mpu_common.o/
+inv_mpu_ring.o/
+inv_mpu_timestamp.o/
+inv_mpu_dts.o/
+icm43600/inv_mpu_init_43600.o/
+icm43600/inv_mpu_core_43600.o/
+icm43600/inv_mpu_parsing_43600.o/
+icm43600/inv_mpu_setup_43600.o/
+icm43600/inv_mpu_misc_43600.o/
+icm43600/inv_mpu_selftest_43600.o/
+inv_mpu_i2c.o/
+
+/0              0           0     0     644     53616     `
+/18             0           0     0     644     56760     `
+/34             0           0     0     644     14056     `
+/55             0           0     0     644     51808     `
+/70             0           0     0     644     19248     `
+/101            0           0     0     644     101672    `
+/132            0           0     0     644     27832     `
+/166            0           0     0     644     30904     `
+/198            0           0     0     644     14504     `
+/229            0           0     0     644     51984     `
+/264            0           0     0     644     54744     `

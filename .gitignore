@@ -1,0 +1,25 @@
+# 忽略所有 Windows 保留字名稱的檔案 (無論副檔名)
+aux.*
+con.*
+prn.*
+nul.*
+com1.*
+com2.*
+lpt1.*
+lpt2.*
+# 忽略大型壓縮檔
+*.tar.gz
+*.zip
+
+# 忽略編譯產生的二進位檔與映像檔
+*.o
+*.ubifs
+
+# 忽略大型文件
+*.pdf
+
+# 忽略龐大的編譯工具包與韌體輸出資料夾
+SDK_v1.3.0/SDK/03_Toolchain/
+SDK_v1.3.0/SDK/04_Firmware/
+
+vmlinux

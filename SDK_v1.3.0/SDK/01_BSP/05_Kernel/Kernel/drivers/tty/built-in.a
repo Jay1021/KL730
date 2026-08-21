@@ -1,0 +1,75 @@
+!<thin>
+//                                              620       `
+tty_io.o/
+n_tty.o/
+tty_ioctl.o/
+tty_ldisc.o/
+tty_buffer.o/
+tty_port.o/
+tty_mutex.o/
+tty_ldsem.o/
+tty_baudrate.o/
+tty_jobctrl.o/
+n_null.o/
+pty.o/
+tty_audit.o/
+sysrq.o/
+vt/vt_ioctl.o/
+vt/vc_screen.o/
+vt/selection.o/
+vt/keyboard.o/
+vt/consolemap.o/
+vt/consolemap_deftbl.o/
+vt/vt.o/
+vt/defkeymap.o/
+hvc/hvc_console.o/
+serial/serial_core.o/
+serial/earlycon.o/
+serial/8250/8250_core.o/
+serial/8250/8250_port.o/
+serial/8250/8250_dma.o/
+serial/8250/8250_dwlib.o/
+serial/8250/8250_early.o/
+serial/8250/8250_fsl.o/
+serial/8250/8250_dw.o/
+serial/8250/8250_of.o/
+serial/serial_mctrl_gpio.o/
+serdev/core.o/
+serdev/serdev-ttyport.o/
+
+/0              0           0     0     644     282952    `
+/10             0           0     0     644     155464    `
+/19             0           0     0     644     80296     `
+/32             0           0     0     644     74752     `
+/45             0           0     0     644     76616     `
+/59             0           0     0     644     103888    `
+/71             0           0     0     644     31904     `
+/84             0           0     0     644     53216     `
+/97             0           0     0     644     28408     `
+/113            0           0     0     644     78744     `
+/128            0           0     0     644     27752     `
+/138            0           0     0     644     96104     `
+/145            0           0     0     644     28824     `
+/158            0           0     0     644     102432    `
+/167            0           0     0     644     111592    `
+/182            0           0     0     644     65608     `
+/198            0           0     0     644     54104     `
+/214            0           0     0     644     195576    `
+/229            0           0     0     644     78536     `
+/246            0           0     0     644     5152      `
+/270            0           0     0     644     276800    `
+/279            0           0     0     644     18392     `
+/295            0           0     0     644     95792     `
+/314            0           0     0     644     277512    `
+/336            0           0     0     644     37880     `
+/355            0           0     0     644     93672     `
+/380            0           0     0     644     219672    `
+/405            0           0     0     644     55832     `
+/429            0           0     0     644     50352     `
+/455            0           0     0     644     36496     `
+/481            0           0     0     644     30984     `
+/505            0           0     0     644     93384     `
+/528            0           0     0     644     56056     `
+/551            0           0     0     644     52024     `
+/579            0           0     0     644     75992     `
+/594            0           0     0     644     49952     `

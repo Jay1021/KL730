@@ -1,0 +1,10 @@
+!<thin>
+//                                              56        `
+printk.o/
+printk_safe.o/
+printk_ringbuffer.o/
+sysctl.o/
+/0              0           0     0     644     709296    `
+/10             0           0     0     644     31624     `
+/25             0           0     0     644     75768     `
+/46             0           0     0     644     14792     `

@@ -1,0 +1,79 @@
+!<thin>
+//                                              504       `
+core.o/
+syscall.o/
+verifier.o/
+inode.o/
+helpers.o/
+tnum.o/
+bpf_iter.o/
+map_iter.o/
+task_iter.o/
+prog_iter.o/
+link_iter.o/
+hashtab.o/
+arraymap.o/
+percpu_freelist.o/
+bpf_lru_list.o/
+lpm_trie.o/
+map_in_map.o/
+bloom_filter.o/
+local_storage.o/
+queue_stack_maps.o/
+ringbuf.o/
+bpf_local_storage.o/
+bpf_task_storage.o/
+disasm.o/
+trampoline.o/
+btf.o/
+memalloc.o/
+dispatcher.o/
+devmap.o/
+cpumap.o/
+offload.o/
+net_namespace.o/
+stackmap.o/
+cgroup_iter.o/
+cgroup.o/
+reuseport_array.o/
+bpf_struct_ops.o/
+relo_core.o/
+
+/0              0           0     0     644     255328    `
+/8              0           0     0     644     492088    `
+/19             0           0     0     644     605632    `
+/31             0           0     0     644     63784     `
+/40             0           0     0     644     172856    `
+/51             0           0     0     644     16624     `
+/59             0           0     0     644     93888     `
+/71             0           0     0     644     22976     `
+/83             0           0     0     644     81168     `
+/96             0           0     0     644     14672     `
+/109            0           0     0     644     14720     `
+/122            0           0     0     644     202960    `
+/133            0           0     0     644     114000    `
+/145            0           0     0     644     32336     `
+/164            0           0     0     644     50584     `
+/180            0           0     0     644     49640     `
+/192            0           0     0     644     14576     `
+/206            0           0     0     644     49480     `
+/222            0           0     0     644     57496     `
+/239            0           0     0     644     41320     `
+/259            0           0     0     644     63336     `
+/270            0           0     0     644     61184     `
+/291            0           0     0     644     41704     `
+/311            0           0     0     644     63088     `
+/321            0           0     0     644     99464     `
+/335            0           0     0     644     440144    `
+/342            0           0     0     644     111384    `
+/354            0           0     0     644     19384     `
+/368            0           0     0     644     124456    `
+/378            0           0     0     644     98392     `
+/388            0           0     0     644     124688    `
+/399            0           0     0     644     66368     `
+/416            0           0     0     644     62144     `
+/428            0           0     0     644     41648     `
+/443            0           0     0     644     265792    `
+/453            0           0     0     644     29992     `
+/472            0           0     0     644     72552     `
+/490            0           0     0     644     73264     `

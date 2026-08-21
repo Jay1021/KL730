@@ -1,0 +1,255 @@
+
+**********************************************************
+Kneron Daemon (Initial)
+Ver. 1.0.0.314
+Build Time: Mar 14 2024 17:01:42
+**********************************************************
+
+
+**********************************************************
+Kneron Daemon (Active)
+Ver. 1.0.0.314
+Build Time: Mar 14 2024 17:01:42
+**********************************************************
+[main] boot_kp_loader_partition_idx: 0
+[main] boot_kp_loader_failure_count: 0
+[run] child_pid: 218
+
+
+**********************************************************
+Kneron Loader
+Ver. 1.0.0.314
+Build Time: Mar 14 2024 17:01:43
+**********************************************************
+[main] boot_mode: USB-Boot
+[main] boot_kp_firmware_partition_idx: 0
+[main] boot_from_flash_failure_count: 0
+[kdp2_usb_loader_init] KDP2 FW is running in loader mode
+[    7.043932] read descriptors
+[    7.046858] read strings
+enable usb gadget: echo c4100000.dwc3 > /sys/kernel/config/usb_gadget/g1/UDC
+[debug - control transfer]
+bRequestType = 0x0
+bRequest     = 0x0
+wValue       = 0x0(0)
+wIndex       = 0x0
+wLength      = 0
+
+[debug - control transfer]
+bRequestType = 0x0
+bRequest     = 0x0
+wValue       = 0x0(0)
+wIndex       = 0x0
+wLength      = 0
+
+USB speed: super-speed
+ (5)
+USB maximum packet size: 1024
+USB device is ready
+USB is connected
+[usb_boot_process] start receiving fw through usb ...
+[usb_boot_process][untar_cmd] tar -xf /tmp/kp_firmware.tar --directory /tmp/plus && sync
+[usb_boot_process][rm_cmd] rm /tmp/kp_firmware.tar
+[usb_boot_process] received fw is done !
+[   78.003313] dwc3 c4100000.dwc3: request 00000000651eacc3 was not queued to ep0out
+[run] waitpid loader_status: 0 ret: 121
+[run] exited, status: 0
+[if_exit_call_back_loader] kp_loader exit status 0
+[if_exit_call_back_loader] boot_kp_loader_partition_idx: 0
+[if_exit_call_back_loader] boot_kp_loader_failure_count: 0
+[run] child_pid: 258
+[MemMgr][Info]: Start to use memory manager library version 4.3.0.0 !!
+[MemMgr][Info]: Open EDMC device driver version 6.4.0.0 successful !!
+xrp driver failed: /home/vq7/xtensa/Xplorer-9.0.1[   78.061872] DMAC 1 virq = 30
+7-workspaces/workspace/xocl/cva/vq7/xtensa-elf/src/xocl/Host/lib/runtime_src/xt_device.cpp:183, err = 1
+initDevice: Error initializing DSPs
+
+
+**********************************************************
+Kneron Firmware
+Ver. 1.0.0.327
+Build Time: Mar 27 2024 09:59:15
+***********************************************[   78.092071] read descriptors
+***********
+HICO MIPI mode
+in[   78.096698] read strings
+iparser_load ./ini/hico_mipi.ini
+[NNM] sensor_cfg: ./Resource/VIC/0/os05a10_2560x1920_ch0.cfg autoscene_config: (null)
+[NNM] fec_calibrate: ./ini/fec_calibrate.ini fec_conf: ./ini/fec_conf.ini
+[NNM] Model: nef/models_730_211.nef ImageWidth: 640 ImageHeight: 480 Threshold: 0.500000 Fps: 10.000000
+[NNM] Model: nef/models_730_211.nef dwModelId: 211 dwJobId: 11
+[main] app_initialize
+>> Start running KL730 KDP2 HICO mode ...
+
+starting KDP2 middleware ...
+Start to use mass memory access library version 3.0.0.8 !!
+[MemMgr][Info]: Start to use memory manager library version 4.3.0.0 !!
+[MemMgr][Info]: Open EDMC device driver version 6.4.0.0 successful !!
+Open DMAC device driver version 2.0.0.5 successful !!
+HICO FW is running in usb-boot mode, load model from usb
+allocating memory for fifoq: image 3 x 4147200, result 2 x 5242880, total 22927360 bytes
+[kdp2_hico_mipi_usb_cmd_thread] start !
+KDP2 FW is running in usb-boot mode
+enable usb gadget: echo c4100000.dwc3 > /sys/kernel/config/usb_gadget/g1/UDC
+[debug - control transfer]
+bRequestType = 0x0
+bRequest     = 0x0
+wValue       = 0x0(0)
+wIndex       = 0x0
+wLength      = 0
+
+[debug - control transfer]
+bRequestType = 0x0
+bRequest     = 0x0
+wValue       = 0x0(0)
+wIndex       = 0x0
+wLength      = 0
+
+USB speed: super-speed
+ (5)
+USB maximum packet size: 1024
+USB device is ready
+USB is connected
+[kdp2_hico_mipi_usb_cmd_thread] FLAG_WAIT_USB_CONNECTION OK !
+[debug - control transfer]
+bRequestType = 0x40
+bRequest     = 0x80
+wValue       = 0x0(0)
+wIndex       = 0x0
+wLength      = 0
+
+control bRequest = 0x80 (do fifoq reset)
+[debug - control transfer]
+bRequestType = 0x88
+bRequest     = 0x4
+wValue       = 0xa2cb(41675)
+wIndex       = 0xffff
+wLength      = 0
+
+[kdp2_hico_mipi_usb_cmd_thread] usb recv addr 0x98000b70 len 12
+[kdp2_hico_mipi_usb_cmd_thread] handle kdp2 command = 0xa04
+[kdp2_hico_mipi_usb_cmd_thread] usb recv addr 0x98000b70 len 16
+[kdp2_hico_mipi_usb_cmd_thread] handle kdp2 command = 0xa05
+[_get_model_info] get model info send nef response failed, sts 0
+[kdp2_hico_mipi_usb_cmd_thread] usb recv addr 0x98000b70 len 16
+[kdp2_hico_mipi_usb_cmd_thread] handle kdp2 command = 0xa0f
+kmdw_model_linux_parse_kne_model, tSchemaVersion = 2
+total model number = 1
+total modele number = 1 from kne_parser_get_model_list
+kmdw_model_linux_parse_kne_model(): Get model id[0] 211.
+buffer_info: in_size=1638400, o[   78.593530] Reset IE
+ut_size=2284800, wk_size=6553600, cpu_temp_size=0
+total cores=1
+
+**************************** core[0] ****************************
+
+core type: NPU
+[0] Command.bin Length : 367144
+[0] Command.bin Buffer Virtual Address : 0xffff9c777800
+[0] Weight.bin Length : 7759648
+[0] Weight.bin Buffer Virtual Address : 0xffff9c0110c0
+[0] model ConstInput Buffer Virtual Address : (nil)
+[0] model ConstInput Buffer Physical Address : (nil)
+ptModelInfo->dwWorkingLen = 6553600
+kmdw_model_linux_parse_kne_model, dwModelType = 211
+kmdw_model_linux_get_fw_model_info, pModel addr = 0xffff9c011040
+kmdw_model_linux_get_fw_model_info, dwModelNum = 0, dwModelType = 211
+kmdw_model_linux_get_fw_model_info, mdl_hdl = 0xffff98006f50
+kmdw_model_linux_get_fw_model_info, dwInNodeNum = 1
+kmdw_model_linux_get_fw_model_info, ptImage->postproc.output_num  =3
+=================== Parser KNE info ===================
+Model Amount : 1
+[0] Models ID : 211
+[0] Models Version: 0x0
+[0] Command.bin Length : 367144
+[0] Command.bin Buffer Virtual Address : 0xffff9c777800
+[0] Weight.bin Length : 7759648
+[0] Weight.bin Buffer Virtual Address : 0xffff9c0110c0
+[0] Setup.bin Length : 0
+[0] Setup.bin Buffer Virtual Address : (nil)
+[0] Working Buffer Length : 6553600
+[0] Working Buffer Virtual Address : 0xffff979c0000
+[0] Output Buffer Length : 2284800
+[0] Inout Buffer Length : 1638400
+[0] Input Buffer Length : 1638400
+[0] [dim] Input 0 Row: 640
+[0] [dim] Input 0 Col: 640
+[0] [dim] Input 0 Channel: 3
+[0] [postproc] Output num: 3
+========================================================
+VMTK_IE_Init(): IE Version. 0x0001
+VMTK_NPU_Init(): NPU Version. 0x0001
+[kdp2_hico_mipi_usb_cmd_thread] usb recv addr 0x98000b70 len 12
+[kdp2_hico_mipi_usb_cmd_thread] handle kdp2 command = 0xa0e
+edmc total size: 348127232
+edmc allocated size: 47060000
+edmc available size: 301067232 bytes
+[kdp2_hico_mipi_usb_cmd_thread] usb recv addr 0x98000b70 len 12
+[kdp2_hico_mipi_usb_cmd_thread] handle kdp2 command = 0xa13
+[kdp2_hico_mipi_usb_cmd_thread] usb recv addr 0x98000b70 len 36
+[kdp2_hico_mipi_usb_cmd_thread] start_camera
+Unable to open ./fec_nodes.dat.
+[init_video_source] Normal Mode
+===== Leipzig SDK version: 0.0.1 =====
+Start to use mass memory access library version 3.0.0.8 !!
+[MemMgr][Info]: Start to use memory manager library version 4.3.0.0 !!
+[MemMgr][Info]: Open EDMC device driver version 6.4.0.0 successful !!
+Open DMAC device driver version 2.0.0.5 successful !!
+I/[VMTK_VI] VMTK_VI_Init
+D/[VMTK_VI] allocate bayer buff 29521920 bytes
+Start to use VideoCap library version 1.0.0.0 !!
+[MemMgr][Info]: Start to use memory manager library version 4.3.0.0 !!
+[MemMgr][Info]: Open EDMC device driver version 6.4.0.0 successful !!
+[VSABuffMgr][Info]:Initail on version v1.0.0.11-0-gaed9054
+Open vpl_vic device driver version 1.0.0.0 successful !!
+D/[VMF_VSRC] [setup_ifp_id] dwIndex:0, interface:4
+D/[VMF_VSRC] ifp_init_handle(): IFP PQ folder: ./Resource/IFPE/0/
+[MemMgr][Info]: Start to use memory manager library version 4.3.0.0 !!
+[MemMgr][Info]: Open EDMC device driver version 6.4.0.0 successful !!
+[VSABuffMgr][Info]:Initail on version v1.0.0.11-0-gaed9054
+D/[VMF_VSRC] VSRC_SetupIfpStatisMap(): IFP stats map ssm:vsrc_ssm_ifp_0_statis init 29952!
+D/[VMF_VSRC] init_duplex_ctx() 2560,1920,2560 ./Resource/ISP/0/
+Log: Before ImgSigProcess_Initial (115)
+[lib][ISP] Start to use ISPE library version 1.0.0.1 !!
+[MemMgr][Info]: Start to use memory manager library version 4.3.0.0 !!
+[MemMgr][Info]: Open EDMC device driver version 6.4.0.0 successful !!
+[VSABuffMgr][Info]:Initail on version v1.0.0.11-0-gaed9054
+[lib][ISP] Open ISPE device driver version 1.0.0.0 successful!
+D/[VMF_VSRC] init_ifp_stream(): init ifp stream.
+D/[VMF_VSRC] VSRC_Init() Compress type IFP (0) ISP (0).
+I/[VMTK_VI] VMTK_VI_Start
+[setup_fec_mode] FEC MODE: FEC_MODE_ORIGINAL
+D/[FEC_LYT] IFP output w:2560, h:1920, st:2560, color:0, FEC output w:2560, h:1920, st:2560
+D/[VMF_VSRC] VMF_VSRC_SetOutput(), ptConfig->tLayout: dwCanvasWidth(2560), dwCanvasHeight(1920), dwVideoWidth(2560), dwVideoHeight(1920), dwVideoPosX(0), dwVideoPosY(0).
+D/[VMF_VSRC] VSRC_Stream_Init(): vsrc stream ysize:4915200 w:2560, st:2560, h:1920
+D/[VMF_VSRC] VSRC_ISP_InitHandle() 2560,1920,2560 ./Resource/ISP/0/
+Log: Before ImgSigProcess_Initial (115)
+[lib][ISP] Start to use ISPE library version 1.0.0.1 !!
+[MemMgr][Info]: Start to use memory manager library version 4.3.0.0 !!
+[MemMgr][Info]: Open EDMC device driver version 6.4.0.0 successful !!
+[lib][ISP] new CmdQue size (501488) bytes @ VA 0xffff90979000. Maximum number of SubView (6), Component (7)
+[VSABuffMgr][Info]:Initail on version v1.0.0.11-0-gaed9054
+[lib][ISP] Open ISPE device driver version 1.0.0.0 successful!
+D/[VMF_VSRC] VSRC_Stream_InitIsp(): isp out st:2560, w:2560, h:192[   79.050822] error Drop one frame (1) in chn (0)
+0
+D/[VBIND] VMF_BIND_Request() src status:3, is_request_resize:1, src_width:2560, src_height: 1920, src_stride: 2560, dwWidth: 640, dwHeight: 480, dwOldResolutionWidth(0), dwOldResolutionHeight(0)
+D/[VBIND] do_resize() rs_idx=0, w=640, h=480, st:640, x:0 Rsindex: 0, KeepRatio: 0
+D/[VMF_VSRC] VSRC_SSM_SetColor() dwWidth:640, dwHeight:480, dwStride:640
+D/[MEMSET_2D] [VMF_MEMSET_2D_Process] Width: 640, Height: 480, Stride: 640
+D/[VMF_VSRC] VSRC_SSM_SetColor() dwWidth:640, dwHeight:480, dwStride:640
+D/[MEMSET_2D] [VMF_MEMSET_2D_Process] Width: 640, Height: 480, Stride: 640
+D/[VMF_VSRC] setup_resize_ssm(): SSM_Writer_Init resize: [vsrc_ssm_0_640_480], RS 0 color: -2139095039
+D/[VBIND] VMF_BIND_Request() req_w:640, req_h:480, req_st:640 src_pin:vsrc_ssm_0_640_480 cr:0
+[kdp2_hico_mipi_usb_cmd_thread] configuration command received
+[kdp2_hico_mipi_image_thread] connect_info.szSrcPin:vsrc_ssm_0_640_480, strlen = 18
+D/[VMF_VSRC] VSRC_SSM_SetColor() dwWidth:640, dwHeight:480, dwStride:640
+D/[MEMSET_2D] [VMF_MEMSET_2D_Process] Width: 640, Height: 480, Stride: 640
+[   79.151194] error Drop one frame (2) in chn (0)
+[   79.268300] error Drop one frame (0) in chn (0)
+[   79.313904] [VIC] Error!! device 0 from IO 4 pixel fifo full !!
+[app_header_recv_inference] [0] [   79.336535] [VIC] Error!! device 0 from IO 4 pixel fifo full !!
+[dwCount = 4 x1 = 3.065796 y1 = 36.488281 x2 = 298.934204 y2 = 404.511719 score = 0.411987 class_num = 0]
+[app_header_recv_inference] [1] [dwCount = 4 x1 = 258.544434 y1 = 104.434326 x2 = 426.455566 y2 = 241.565674 score = 0.782837 class_num = 62]
+[app_header_recv_inference] [2] [dwCount = 4 x1 = 306.599976 y1 = 141.120361 x2 = 562.400024 y2 = 381.879639 score = 0.649841 class_num = 63]
+[app_header_recv_inference] [3] [dwCount = 4 x1 = 302.099976 y1 = 270.520752 x2 = 557.900024 y2 = 379.479248 score = 0.166016 class_num = 66]
+D/[VMTK_VI] channel 0 image FIFO full !!

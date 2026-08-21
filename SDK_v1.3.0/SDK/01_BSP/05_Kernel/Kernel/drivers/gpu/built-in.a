@@ -1,0 +1,95 @@
+!<thin>
+//                                              900       `
+drm/drm_aperture.o/
+drm/drm_auth.o/
+drm/drm_cache.o/
+drm/drm_file.o/
+drm/drm_gem.o/
+drm/drm_ioctl.o/
+drm/drm_drv.o/
+drm/drm_sysfs.o/
+drm/drm_mm.o/
+drm/drm_crtc.o/
+drm/drm_fourcc.o/
+drm/drm_modes.o/
+drm/drm_edid.o/
+drm/drm_displayid.o/
+drm/drm_trace_points.o/
+drm/drm_prime.o/
+drm/drm_vma_manager.o/
+drm/drm_modeset_lock.o/
+drm/drm_atomic.o/
+drm/drm_bridge.o/
+drm/drm_framebuffer.o/
+drm/drm_connector.o/
+drm/drm_blend.o/
+drm/drm_encoder.o/
+drm/drm_mode_object.o/
+drm/drm_property.o/
+drm/drm_plane.o/
+drm/drm_color_mgmt.o/
+drm/drm_print.o/
+drm/drm_dumb_buffers.o/
+drm/drm_mode_config.o/
+drm/drm_vblank.o/
+drm/drm_syncobj.o/
+drm/drm_lease.o/
+drm/drm_writeback.o/
+drm/drm_client.o/
+drm/drm_client_modeset.o/
+drm/drm_atomic_uapi.o/
+drm/drm_managed.o/
+drm/drm_vblank_work.o/
+drm/drm_panel.o/
+drm/drm_of.o/
+drm/drm_debugfs.o/
+drm/drm_debugfs_crc.o/
+drm/drm_nomodeset.o/
+drm/drm_panel_orientation_quirks.o/
+
+/0              0           0     0     644     22888     `
+/20             0           0     0     644     69008     `
+/36             0           0     0     644     35968     `
+/53             0           0     0     644     96528     `
+/69             0           0     0     644     139592    `
+/84             0           0     0     644     90112     `
+/101            0           0     0     644     95224     `
+/116            0           0     0     644     63152     `
+/133            0           0     0     644     82504     `
+/147            0           0     0     644     88680     `
+/163            0           0     0     644     30928     `
+/181            0           0     0     644     110576    `
+/198            0           0     0     644     304448    `
+/214            0           0     0     644     12360     `
+/235            0           0     0     644     3752      `
+/259            0           0     0     644     96512     `
+/276            0           0     0     644     40784     `
+/299            0           0     0     644     65312     `
+/323            0           0     0     644     130312    `
+/341            0           0     0     644     88000     `
+/359            0           0     0     644     101088    `
+/382            0           0     0     644     206024    `
+/403            0           0     0     644     45200     `
+/420            0           0     0     644     45648     `
+/439            0           0     0     644     76664     `
+/462            0           0     0     644     88968     `
+/482            0           0     0     644     110760    `
+/499            0           0     0     644     69472     `
+/521            0           0     0     644     49472     `
+/538            0           0     0     644     8528      `
+/562            0           0     0     644     79136     `
+/585            0           0     0     644     166296    `
+/603            0           0     0     644     209840    `
+/622            0           0     0     644     68032     `
+/639            0           0     0     644     60872     `
+/660            0           0     0     644     62832     `
+/678            0           0     0     644     88952     `
+/704            0           0     0     644     105240    `
+/727            0           0     0     644     43848     `
+/746            0           0     0     644     47520     `
+/769            0           0     0     644     50632     `
+/786            0           0     0     644     47688     `
+/800            0           0     0     644     66232     `
+/819            0           0     0     644     57208     `
+/842            0           0     0     644     18136     `
+/863            0           0     0     644     23480     `

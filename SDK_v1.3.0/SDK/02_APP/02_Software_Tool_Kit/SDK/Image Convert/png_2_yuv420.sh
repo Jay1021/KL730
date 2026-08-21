@@ -1,0 +1,1 @@
+ffmpeg -i input.png -pix_fmt yuv420p -f rawvideo output.yuv

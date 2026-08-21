@@ -1,0 +1,17 @@
+!<thin>
+//                                              108       `
+dma-buf.o/
+dma-fence.o/
+dma-fence-array.o/
+dma-fence-chain.o/
+dma-fence-unwrap.o/
+dma-resv.o/
+sync_file.o/
+
+/0              0           0     0     644     121280    `
+/11             0           0     0     644     85616     `
+/24             0           0     0     644     55760     `
+/43             0           0     0     644     92096     `
+/62             0           0     0     644     33840     `
+/82             0           0     0     644     113144    `
+/94             0           0     0     644     59408     `

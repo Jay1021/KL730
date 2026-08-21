@@ -1,0 +1,38 @@
+A. File Introduction
+1. rtmp_publisher : rtmp exe file. default to read the parameter from rtmp_config.ini
+2. rtmp_config.ini : rtmp config file, modify RTMP url for youtube address
+
+B. Run Application
+1. Start streamer application for H264 bit stream
+	streamer -c stream.ini &
+2. Start tinyaenc application for AAC bitstream
+	tinyaenc_mmap -d "hw:0,0" -r 8000 -C 0 -b 32000 -t 1 -S 0 -i 0 &
+3. Run rtmp application to receiver stream
+	rtmp_publisher -c rtmp_config.ini &
+
+
+//--------------------------------------------------
+[version 0.93] 
+date : 2015/10/22
+Note: 
+Bug Fixed:
+1. rtmp can't get the H.264 SPS/PPS data after modifing rtmp_config.ini to venc_srb_2 
+
+
+//--------------------------------------------------
+[version 0.9] 
+date : 2015/10/16
+Note: 
+New feature
+1. Add auto-reconnect mechanism
+2. Add the error handle of rtmp connection send/receive failure situation  
+3. receive rtmp server message to avoid the full situation of TCP recv-Q 
+
+
+//--------------------------------------------------
+[version 0.5] 
+date : 2015/10/14
+Note: First release
+1. For the compatibility and stability test 
+
+

@@ -1,0 +1,1 @@
+#define UTS_VERSION "#67 SMP PREEMPT 6.1.0-msi-v1.0-20260528 Wed Jul  1 14:18:04 CST "

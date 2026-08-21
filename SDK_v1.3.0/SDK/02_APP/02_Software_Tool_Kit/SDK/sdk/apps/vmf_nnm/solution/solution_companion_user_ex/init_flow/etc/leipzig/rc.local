@@ -1,0 +1,14 @@
+#!/bin/sh
+#TBD: leipzig
+cd /mnt/flash/leipzig/drivers/;
+sh driver.sh;
+#cd /mnt/flash/leipzig/;
+#sh ./start.sh;
+
+# "PLUS FW PART"
+# enable auto reboot when kernel panic
+echo 3 > /proc/sys/kernel/panic
+/sbin/watchdog -T 3 -t 2 /dev/watchdog
+
+echo "plus_init"
+sh /mnt/flash/etc/plus_usb_companion_init.sh

@@ -1,0 +1,545 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ *
+ * Copyright (C) 2023 VATICS Inc.
+ *
+ */
+/dts-v1/;
+
+/* reserved memory definitions */
+#define SECURE_MEM_BASE 4000000
+#define SECURE_MEM_SIZE 0x1000000
+#define VQ7_MEM_BASE 5000000
+#define VQ7_MEM_SIZE 0x1FFF000
+#define VQ7_LOG_MEM_BASE 6FFF000
+#define VQ7_LOG_MEM_SIZE 0x1000
+#define RTOS_MEM_BASE 7000000
+#define RTOS_MEM_SIZE 0x400000
+#define EDMC_MEM_BASE D400000
+#define EDMC_MEM_SIZE 0x32C00000
+
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/gpio/gpio.h>
+#include "leipzig-msi-5t09.dtsi"
+#include "leipzig-msi-5t09-pinctrl.dtsi"
+#include "leipzig_parallel_sensor.dtsi"
+#include "leipzig_mipi_sensor-tp2855-disable-auto-detect.dtsi"
+
+/ {
+	soc {
+		eqos: dweqos@c4000000 {
+			status = "okay";
+			pinctrl-names = "default";
+			pinctrl-0 = <&eqosc_pins>;
+		};
+
+		// MSI PWM LED
+		agpo: vpl_agpo@ce100000 {
+			status = "okay";
+		};
+		pwm: pwm {
+			compatible = "vatics,vpl-agpo-pwm";
+			#pwm-cells = <3>;
+			status = "okay";
+		};
+		pwmleds {
+			compatible = "pwm-leds";
+
+			led1 {
+				label = "light";
+				pwms = <&pwm 10 1000000 0 >;
+				max-brightness = <100>;
+			};
+		};
+	};
+
+	// MSI IR
+	ir-receiver {
+		compatible = "gpio-ir-receiver";
+		gpios = <&gpio1 25 GPIO_ACTIVE_LOW>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&ir_gpio_pins>;
+		linux,rc-map-name = "rc-nec";  // 可依需求更換 keymap
+	};
+
+	// MSI GPIO Keys
+	gpio_keys {
+		compatible = "gpio-keys";
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_gpio_keys>;
+
+		key0 {
+			label = "KEY0";
+			linux,code = <KEY_1>;
+			gpios = <&gpio0 0 GPIO_ACTIVE_LOW>;
+			debounce-interval = <10>;
+		};
+
+		key1 {
+			label = "KEY1";
+			linux,code = <KEY_2>;
+			gpios = <&gpio0 1 GPIO_ACTIVE_LOW>;
+			debounce-interval = <10>;
+		};
+
+		key2 {
+			label = "KEY2";
+			linux,code = <KEY_3>;
+			gpios = <&gpio0 2 GPIO_ACTIVE_LOW>;
+			debounce-interval = <10>;
+		};
+
+		key3 {
+			label = "KEY3";
+			linux,code = <KEY_4>;
+			gpios = <&gpio0 3 GPIO_ACTIVE_LOW>;
+			debounce-interval = <10>;
+		};
+
+		key4 {
+			label = "KEY4";
+			linux,code = <KEY_5>;
+			gpios = <&gpio0 4 GPIO_ACTIVE_LOW>;
+			debounce-interval = <10>;
+		};
+	};
+
+};
+
+&pinctrl {
+	state_default: pinmuxing {
+		monitor_clk_pins: monitor_clk {
+			/delete-property/  function;
+			/delete-property/  groups;
+		};
+
+		// MSI AGPO_PWM
+//		agpo7_pos0_pins: agpo7 {
+//			function = "agpo7";
+//			groups = "agpo7_pos0";
+//		};
+		agpo10_pos1_pins: agpo10 {
+			function = "agpo10";
+			groups = "agpo10_pos1";
+		};
+	};
+
+	gyro_pins: gyro {
+		function = "gpio0";
+		groups = "gpio0_data19";
+	};
+
+	// MSI IR
+	pinctrl_ir: ir_gpio_pins {
+		pins = "gpio1_data25";
+		function = "gpio1";
+		bias-disable; // 或 bias-pull-up 視情況
+	};
+};
+
+&spi0 {
+	status = "okay";
+	rx-sample-delay-ns = <10>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&ssic0_quad_pins>;
+	/delete-property/ cs-gpios;
+	spi_nand@0 {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "spi-nand";
+		spi-tx-bus-width = <2>;
+		spi-rx-bus-width = <2>;
+		reg = <0>;
+		spi-max-frequency = <100000000>;
+		m25p,fast-read;
+		spi-cpha;
+		spi-cpol;
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+			/*BL2 + BL31*/
+			partition@0 {
+				label = "BLX";
+				reg = <0x00000000 0x00140000>;
+			};
+			partition@1 {
+				label = "env";
+				reg = <0x00140000 0x00080000>;
+			};
+			partition@2 {
+				label = "dtb";
+				reg = <0x001C0000 0x00080000>;
+			};
+			partition@3 {
+				label = "Kernel";
+				reg = <0x00340000 0x01280000>;
+			};
+			partition@4 {
+				label = "Rootfs";
+				reg = <0x01DC0000 0x01800000>;
+			};
+			partition@5 {
+				label = "Ubifs";
+				reg = <0x035C0000 0x0CA40000>;
+			};
+			partition@6 {
+				label = "U-Boot";
+				reg = <0x00240000 0x00100000>;
+			};
+			partition@7 {
+				label = "OP-TEE";
+				reg = <0x015C0000 0x00800000>;
+			};
+		};
+	};
+};
+
+&spi1 {
+	status = "okay";
+	rx-sample-delay-ns = <10>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&ssic1_pins>;
+	/delete-property/ cs-gpios;
+	spi_nor@0 {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <50000000>;
+		m25p,fast-read;
+		spi-cpha;
+		spi-cpol;
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+			partition@0 {
+				label = "U-Boot";
+				reg = <0x00000000 0x00140000>;
+			};
+			partition@1 {
+				label = "env";
+				reg = <0x00140000 0x00040000>;
+			};
+			partition@2 {
+				label = "dtb";
+				reg = <0x00180000 0x00010000>;
+			};
+			partition@3 {
+				label = "Kernel";
+				reg = <0x00190000 0x002e0000>;
+			};
+			partition@4 {
+				label = "Rootfs";
+				reg = <0x00470000 0x00470000>;
+			};
+			partition@5 {
+				label = "Jffs2";
+				reg = <0x008e0000 0x00720000>;
+			};
+		};
+	};
+};
+
+&sound {
+	status = "okay";
+	/* Pin Control */
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2s_slave_pins>;
+	//pinctrl-0 = <&i2s_master_pins>;
+	//pinctrl-0 = <&i2s_tx_slave_pins>, <&adcd_pdm_pins>;
+	//pinctrl-0 = <&i2s_tx_master_pins>, <&adcd_pdm_pins>;
+	/* Codec Application Combination */
+	/* (I) Use internal codec only */
+	compatible = "vtx,evm-machine";
+	/* (II) Use external codec only */
+	//compatible = "vtx,evm-ssm2603-machine"; /* SSM2603 */
+	/* (III) Both use internal and external codecs */
+	//compatible = "vtx,evm-inno-ssm2603-machine"; /* INNOSILICON and SSM2603 */
+};
+
+&inno_acdc {
+	status = "okay";
+	/* Digital Microphone */
+	//adcdcc-pdm;
+	//pdm-gain = <3>;
+	/* MONO mode */
+	adc-mono = <0>; /* MIC IN - 0: stereo in, 1: left channel in, 2: right channel in */
+};
+&uart0 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart0_p0_s0_pins>;
+};
+
+// MSI
+&uart1 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart1_p0_s0_pins>;
+};
+&uart2 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart2_p0_pins>;
+};
+
+&i2c0 {
+	status = "okay";
+	clock-frequency = <100000>;
+	pinctrl-names = "default", "gpio";
+	pinctrl-0 = <&i2c0_pins>;
+	pinctrl-1 = <&i2c0_gpio_pins>;
+	scl-gpios = <&gpio2 5 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+	sda-gpios = <&gpio2 6 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+	/* HDMI Transmitter device: AD ADV7513 */
+/*
+	adv7513@39 {
+		compatible = "adi,adv7513";
+		reg = <0x39>;
+	};
+ */
+	/* Audio Codec device: AD SSM2603 */
+/*
+	ssm2603@1a {
+		status = "okay";
+		compatible = "wlf,ssm2603";
+		reg = <0x1a>;
+	};
+ */
+ /*
+	mpu6050:mpu6050@69 {
+		status = "okay";
+		compatible = "invensense,icm43600";
+		reg = <0x69>;
+		interrupt-parent = <&gpio0>;
+		interrupts = <19 IRQ_TYPE_EDGE_RISING>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&gyro_pins>;
+		mount-matrix = "1",                   // x0 /
+				"0",                   // y0 /
+				"0",                   // z0 /
+				"0",                   // x1 /
+				"1",                   // y1 /
+				"0",                   // z1 /
+				"0",                   // x2 /
+				"0",                   // y2 /
+				"1";                   // z2 /
+		#io-channel-cells = <1>;
+		axis_map_x = <0>;
+		axis_map_y = <1>;
+		axis_map_z = <2>;
+		negate_x = <0>;
+		negate_y = <0>;
+		negate_z = <0>;
+		inven,secondary_type = "none";
+		inven,aux_type = "none";
+		inven,read_only_slave_type = "none";
+	};
+ */
+	// MSI 5T09 Panel
+	sn65dsi84@2c {
+		compatible = "ti,sn65dsi84";
+		reg = <0x2c>;
+		enable-gpios = <&gpio0 12 GPIO_ACTIVE_HIGH>;
+		pnl-rst = <&gpio2 24 0>;
+		pnl-stby = <&gpio2 25 0>;
+		//    vcc-supply = <&reg_sn65dsi84_1v8>;
+	};
+};
+
+&i2c1 {
+	status = "okay";
+	clock-frequency = <100000>;
+	pinctrl-names = "default", "gpio";
+	pinctrl-0 = <&i2c1_p1_pins>;
+	pinctrl-1 = <&i2c1_p1_gpio_pins>;
+	scl-gpios = <&gpio2 30 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+	sda-gpios = <&gpio2 31 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+
+	// MSI Light Sensor
+	ltrf216a@53 {
+		compatible = "liteon,ltrf216a";
+		reg = <0x53>;
+	};
+
+};
+
+&i2c2 {
+	status = "okay";
+	clock-frequency = <100000>;
+	pinctrl-names = "default", "gpio";
+/*
+	pinctrl-0 = <&i2c2_p1_pins>;
+	pinctrl-1 = <&i2c2_p1_gpio_pins>;
+	scl-gpios = <&gpio0 15 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+	sda-gpios = <&gpio0 16 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+*/
+	pinctrl-0 = <&i2c2_p0_pins>;
+	pinctrl-1 = <&i2c2_p0_gpio_pins>;
+	scl-gpios = <&gpio0 17 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+	sda-gpios = <&gpio0 18 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+/*
+	// MSI 5T09 Panel
+	sn65dsi84@2c {
+		compatible = "ti,sn65dsi84";
+		reg = <0x2c>;
+		enable-gpios = <&gpio0 12 GPIO_ACTIVE_HIGH>;
+		pnl-rst = <&gpio2 24 0>;
+		pnl-stby = <&gpio2 25 0>;
+		//    vcc-supply = <&reg_sn65dsi84_1v8>;
+	};
+
+	// MSI RTC
+	rtc@68 {
+		compatible = "dallas,ds1337";  	// RTC 裝置的兼容性標識
+		reg = <0x68>;  					// I2C 地址，符合 DS1337 RTC 的地址
+	};
+
+	// MSI Light Sensor
+	ltrf216a@53 {
+		compatible = "liteon,ltrf216a";
+		reg = <0x53>;
+	};
+*/
+};
+
+&gpio0 {
+	status = "okay";
+};
+
+&gpio1 {
+	status = "okay";
+};
+
+&gpio2 {
+	status = "okay";
+};
+
+&voc0 {
+	status = "okay";
+};
+
+&voc1 {
+	status = "okay";
+};
+
+&vic {
+	status = "okay";
+	//	pinctrl-names = "default";
+	//	pinctrl-0 = <&vic0_pins>;
+};
+
+/* usb3 */
+&usbdrd3_0 {
+	status = "okay";
+};
+
+&usbdrd_dwc3_0 {
+	status = "okay";
+	dr_mode = "host";
+	/* tx-fifo-resize; */
+	/* tx-fifo-max-num = /bits/ 8<0x10>; */
+
+	/* enable usb-role-switch */
+	/* usb-role-switch; */
+	/* connector { */
+	/* compatible = "gpio-usb-b-connector", "usb-b-connector"; */
+	/* type = "micro"; */
+	/* label = "micro-USB"; */
+	/* pinctrl-names = "default"; */
+	/* pinctrl-0 = <&usb30_pins>; */
+	/* id-gpios = <&gpio1 25 (GPIO_ACTIVE_HIGH | GPIO_PULL_UP)>; */
+	/* }; */
+};
+
+&usb3_phy {
+	status = "okay";
+};
+
+&usbdrd3_1 {
+	status = "okay";
+};
+
+&usbdrd_dwc3_1 {
+	status = "okay";
+	dr_mode = "host";
+	maximum-speed = "high-speed"; // 或 "super-speed"
+	/* enable usb-role-switch */
+	/* usb-role-switch; */
+	/* connector { */
+	/* compatible = "gpio-usb-b-connector", "usb-b-connector"; */
+	/* type = "micro"; */
+	/* label = "micro-USB"; */
+	/* pinctrl-names = "default"; */
+	/* pinctrl-0 = <&usb20_pins>; */
+	/* id-gpios = <&gpio1 28 (GPIO_ACTIVE_HIGH | GPIO_PULL_UP)>; */
+	/* }; */
+};
+
+&usb2_phy {
+	status = "okay";
+};
+&mmc0 {
+	status = "okay";
+	//bus-width = <8>;
+	bus-width = <4>;
+	phy-clkdl = <0>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&mshc_pins>;
+	disable-wp;			// MSI ADD
+};
+
+// MSI SDCard
+&mmc1 {
+	status = "okay";
+	phy-clkdl = <0>;
+	disable-wp;
+};
+
+&io_voltage {
+	status = "okay";
+	/*3300000, 2500000, 1800000*/
+	pd1-default = <3300000>;
+	pd5-default = <1800000>;
+	pd6-default = <3300000>;
+	pd9-default = <3300000>;
+	pd10-default = <3300000>;
+	pd11-default = <3300000>;
+	pd13-default = <3300000>;
+};
+
+&pmu {
+	status = "okay";
+
+	// MSI disable soc built-in RTC
+//	rtc: sgc-rtc@0 {
+//		/*alarm = <&gpio2 14 0>;*/
+//	};
+
+	// MIS externel RTC
+	rtc: rtc@68 {
+
+	};
+};
+
+// MSI AGPO_PWM
+&agpo {
+	status = "okay";
+};
+
+/*
+&mdio0 {
+	phy0: ethernet-phy@1 {
+		reg = <1>;
+		compatible = "ethernet-phy-ieee802.3-c22";
+	};
+};
+
+
+&eqos {
+	phy-mode = "rgmii";
+	phy-handle = <&phy0>;
+};
+*/

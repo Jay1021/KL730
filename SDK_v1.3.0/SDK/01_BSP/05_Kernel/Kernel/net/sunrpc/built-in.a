@@ -1,0 +1,67 @@
+!<thin>
+//                                              450       `
+clnt.o/
+xprt.o/
+socklib.o/
+xprtsock.o/
+sched.o/
+auth.o/
+auth_null.o/
+auth_unix.o/
+svc.o/
+svcsock.o/
+svcauth.o/
+svcauth_unix.o/
+addr.o/
+rpcb_clnt.o/
+timer.o/
+xdr.o/
+sunrpc_syms.o/
+cache.o/
+rpc_pipe.o/
+sysfs.o/
+svc_xprt.o/
+xprtmultipath.o/
+backchannel_rqst.o/
+stats.o/
+sysctl.o/
+auth_gss/auth_gss.o/
+auth_gss/gss_generic_token.o/
+auth_gss/gss_mech_switch.o/
+auth_gss/svcauth_gss.o/
+auth_gss/gss_rpc_upcall.o/
+auth_gss/gss_rpc_xdr.o/
+auth_gss/trace.o/
+
+/0              0           0     0     644     239824    `
+/8              0           0     0     644     217600    `
+/16             0           0     0     644     32560     `
+/27             0           0     0     644     222880    `
+/39             0           0     0     644     163632    `
+/48             0           0     0     644     123696    `
+/56             0           0     0     644     32504     `
+/69             0           0     0     644     40880     `
+/82             0           0     0     644     144672    `
+/89             0           0     0     644     137592    `
+/100            0           0     0     644     50032     `
+/111            0           0     0     644     111720    `
+/127            0           0     0     644     23216     `
+/135            0           0     0     644     68968     `
+/148            0           0     0     644     17632     `
+/157            0           0     0     644     147280    `
+/164            0           0     0     644     28704     `
+/179            0           0     0     644     218144    `
+/188            0           0     0     644     186416    `
+/200            0           0     0     644     65728     `
+/209            0           0     0     644     194088    `
+/221            0           0     0     644     77816     `
+/238            0           0     0     644     51832     `
+/258            0           0     0     644     45384     `
+/267            0           0     0     644     42168     `
+/277            0           0     0     644     254104    `
+/298            0           0     0     644     46416     `
+/328            0           0     0     644     45720     `
+/356            0           0     0     644     170840    `
+/380            0           0     0     644     45152     `
+/407            0           0     0     644     48080     `
+/431            0           0     0     644     4056      `

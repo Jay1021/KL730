@@ -1,0 +1,2 @@
+add_executable(volume_ctrl volume_ctrl.c)
+target_link_libraries(volume_ctrl PRIVATE atk_audio_utils_mmap)

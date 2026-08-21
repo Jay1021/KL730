@@ -1,0 +1,39 @@
+!<thin>
+//                                              572       `
+industrialio-core.o/
+industrialio-event.o/
+inkern.o/
+industrialio-buffer.o/
+industrialio-trigger.o/
+buffer/industrialio-triggered-buffer.o/
+buffer/kfifo_buf.o/
+imu/inv_mpu/inv_mpu_common.o/
+imu/inv_mpu/inv_mpu_ring.o/
+imu/inv_mpu/inv_mpu_timestamp.o/
+imu/inv_mpu/inv_mpu_dts.o/
+imu/inv_mpu/icm43600/inv_mpu_init_43600.o/
+imu/inv_mpu/icm43600/inv_mpu_core_43600.o/
+imu/inv_mpu/icm43600/inv_mpu_parsing_43600.o/
+imu/inv_mpu/icm43600/inv_mpu_setup_43600.o/
+imu/inv_mpu/icm43600/inv_mpu_misc_43600.o/
+imu/inv_mpu/icm43600/inv_mpu_selftest_43600.o/
+imu/inv_mpu/inv_mpu_i2c.o/
+
+/0              0           0     0     644     151888    `
+/21             0           0     0     644     69272     `
+/43             0           0     0     644     95168     `
+/53             0           0     0     644     146904    `
+/76             0           0     0     644     85120     `
+/100            0           0     0     644     25616     `
+/140            0           0     0     644     42776     `
+/160            0           0     0     644     53616     `
+/190            0           0     0     644     56760     `
+/218            0           0     0     644     14056     `
+/251            0           0     0     644     51808     `
+/278            0           0     0     644     19248     `
+/321            0           0     0     644     101672    `
+/364            0           0     0     644     27832     `
+/410            0           0     0     644     30904     `
+/454            0           0     0     644     14504     `
+/497            0           0     0     644     51984     `
+/544            0           0     0     644     54744     `

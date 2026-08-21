@@ -1,0 +1,25 @@
+!<thin>
+//                                              214       `
+led-core.o/
+led-class.o/
+led-triggers.o/
+leds-gpio.o/
+leds-pwm.o/
+leds-syscon.o/
+trigger/ledtrig-timer.o/
+trigger/ledtrig-heartbeat.o/
+trigger/ledtrig-cpu.o/
+trigger/ledtrig-default-on.o/
+trigger/ledtrig-panic.o/
+
+/0              0           0     0     644     75520     `
+/12             0           0     0     644     56920     `
+/25             0           0     0     644     68512     `
+/41             0           0     0     644     39056     `
+/54             0           0     0     644     35072     `
+/66             0           0     0     644     27872     `
+/81             0           0     0     644     28520     `
+/106            0           0     0     644     40400     `
+/135            0           0     0     644     42952     `
+/158            0           0     0     644     20384     `
+/188            0           0     0     644     23800     `

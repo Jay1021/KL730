@@ -1,0 +1,24 @@
+!<thin>
+//                                              174       `
+core/fb_cmdline.o/
+core/fb_notify.o/
+core/fbmem.o/
+core/fbmon.o/
+core/fbcmap.o/
+core/fbsysfs.o/
+core/modedb.o/
+core/fbcvt.o/
+core/fbcon.o/
+core/bitblit.o/
+core/softcursor.o/
+/0              0           0     0     644     33120     `
+/19             0           0     0     644     30800     `
+/37             0           0     0     644     129464    `
+/51             0           0     0     644     68224     `
+/65             0           0     0     644     62448     `
+/80             0           0     0     644     59096     `
+/96             0           0     0     644     68232     `
+/111            0           0     0     644     38888     `
+/125            0           0     0     644     172208    `
+/139            0           0     0     644     23832     `
+/155            0           0     0     644     9352      `

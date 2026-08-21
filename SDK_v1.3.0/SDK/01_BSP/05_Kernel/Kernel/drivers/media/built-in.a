@@ -1,0 +1,120 @@
+!<thin>
+//                                              1412      `
+tuners/mc44s803.o/
+tuners/mt20xx.o/
+tuners/tuner-simple.o/
+tuners/tuner-types.o/
+tuners/tda18271-maps.o/
+tuners/tda18271-common.o/
+tuners/tda18271-fe.o/
+tuners/tda827x.o/
+tuners/tda8290.o/
+tuners/tda9887.o/
+tuners/xc2028.o/
+tuners/xc4000.o/
+tuners/xc5000.o/
+mc/mc-device.o/
+mc/mc-devnode.o/
+mc/mc-entity.o/
+mc/mc-request.o/
+mc/mc-dev-allocator.o/
+v4l2-core/v4l2-mem2mem.o/
+v4l2-core/v4l2-dv-timings.o/
+v4l2-core/v4l2-dev.o/
+v4l2-core/v4l2-ioctl.o/
+v4l2-core/v4l2-device.o/
+v4l2-core/v4l2-fh.o/
+v4l2-core/v4l2-event.o/
+v4l2-core/v4l2-subdev.o/
+v4l2-core/v4l2-common.o/
+v4l2-core/v4l2-ctrls-core.o/
+v4l2-core/v4l2-ctrls-api.o/
+v4l2-core/v4l2-ctrls-request.o/
+v4l2-core/v4l2-ctrls-defs.o/
+v4l2-core/v4l2-mc.o/
+v4l2-core/v4l2-spi.o/
+v4l2-core/v4l2-i2c.o/
+dvb-core/dvbdev.o/
+dvb-core/dmxdev.o/
+dvb-core/dvb_demux.o/
+dvb-core/dvb_ca_en50221.o/
+dvb-core/dvb_frontend.o/
+dvb-core/dvb_ringbuffer.o/
+dvb-core/dvb_math.o/
+common/videobuf2/videobuf2-core.o/
+common/videobuf2/frame_vector.o/
+common/videobuf2/videobuf2-dma-contig.o/
+common/videobuf2/videobuf2-dma-sg.o/
+common/videobuf2/videobuf2-memops.o/
+common/videobuf2/videobuf2-v4l2.o/
+common/videobuf2/videobuf2-vmalloc.o/
+platform/m2m-deinterlace.o/
+usb/uvc/uvc_driver.o/
+usb/uvc/uvc_queue.o/
+usb/uvc/uvc_v4l2.o/
+usb/uvc/uvc_video.o/
+usb/uvc/uvc_ctrl.o/
+usb/uvc/uvc_status.o/
+usb/uvc/uvc_isight.o/
+usb/uvc/uvc_debugfs.o/
+usb/uvc/uvc_metadata.o/
+usb/uvc/uvc_entity.o/
+/0              0           0     0     644     41976     `
+/19             0           0     0     644     70096     `
+/36             0           0     0     644     83024     `
+/59             0           0     0     644     72176     `
+/81             0           0     0     644     51800     `
+/105            0           0     0     644     39944     `
+/131            0           0     0     644     104016    `
+/153            0           0     0     644     63240     `
+/171            0           0     0     644     90096     `
+/189            0           0     0     644     68568     `
+/207            0           0     0     644     113608    `
+/224            0           0     0     644     115824    `
+/241            0           0     0     644     102632    `
+/258            0           0     0     644     90024     `
+/274            0           0     0     644     50760     `
+/291            0           0     0     644     115784    `
+/307            0           0     0     644     65216     `
+/324            0           0     0     644     40936     `
+/347            0           0     0     644     176424    `
+/373            0           0     0     644     82280     `
+/402            0           0     0     644     131616    `
+/424            0           0     0     644     233336    `
+/448            0           0     0     644     63816     `
+/473            0           0     0     644     53280     `
+/494            0           0     0     644     59696     `
+/518            0           0     0     644     89432     `
+/543            0           0     0     644     66416     `
+/568            0           0     0     644     135312    `
+/597            0           0     0     644     115504    `
+/625            0           0     0     644     71048     `
+/657            0           0     0     644     105808    `
+/686            0           0     0     644     57024     `
+/707            0           0     0     644     34744     `
+/729            0           0     0     644     42616     `
+/751            0           0     0     644     103320    `
+/770            0           0     0     644     96776     `
+/789            0           0     0     644     83768     `
+/811            0           0     0     644     120088    `
+/838            0           0     0     644     149712    `
+/863            0           0     0     644     55144     `
+/890            0           0     0     644     19232     `
+/911            0           0     0     644     200496    `
+/946            0           0     0     644     37928     `
+/979            0           0     0     644     75672     `
+/1020           0           0     0     644     71864     `
+/1057           0           0     0     644     34176     `
+/1094           0           0     0     644     119896    `
+/1129           0           0     0     644     58880     `
+/1167           0           0     0     644     100192    `
+/1195           0           0     0     644     159880    `
+/1217           0           0     0     644     69536     `
+/1238           0           0     0     644     98008     `
+/1258           0           0     0     644     100208    `
+/1279           0           0     0     644     117168    `
+/1299           0           0     0     644     25664     `
+/1321           0           0     0     644     10144     `
+/1343           0           0     0     644     35880     `
+/1366           0           0     0     644     40880     `
+/1390           0           0     0     644     33856     `

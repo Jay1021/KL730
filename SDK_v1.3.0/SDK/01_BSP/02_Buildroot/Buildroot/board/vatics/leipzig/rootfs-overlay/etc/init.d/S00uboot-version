@@ -1,0 +1,20 @@
+#!/bin/sh
+# Detect U-Boot version from flash at boot and write to /etc/uboot-version.
+# Runs once per boot; /etc/uboot-version is readable as a plain text file.
+
+UBOOT_MTD=$(grep '"U-Boot"' /proc/mtd 2>/dev/null | cut -d: -f1)
+
+if [ -z "$UBOOT_MTD" ]; then
+    echo "unknown" > /tmp/uboot-version
+    exit 0
+fi
+
+VERSION=$(strings /dev/${UBOOT_MTD}ro 2>/dev/null \
+    | grep "^U-Boot 2" | head -1 \
+    | sed 's/U-Boot \([^ ]*\).*/\1/')
+
+if [ -n "$VERSION" ]; then
+    echo "$VERSION" > /tmp/uboot-version
+else
+    echo "unknown" > /tmp/uboot-version
+fi

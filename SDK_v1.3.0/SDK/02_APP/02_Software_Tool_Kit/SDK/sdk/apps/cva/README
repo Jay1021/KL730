@@ -1,0 +1,16 @@
+CVA USAGE STEPS
+
+1. Open the tarball
+USER@sdk $ tar jxvf apps/cva/cva_app_v0.0.0.2.tar.bz2 -C apps/cva
+
+2. Modify the CMakeLists.txt
+USER@sdk $ sed -Ei 's@^\x23 *(add_subdirectory\(app\))@\1@' apps/cva/CMakeLists.txt
+
+3. Re-configure the build tree
+USER@sdk $ cmake build -DCMAKE_INSTALL_PREFIX=$PWD/vtcs_root_cva
+
+4. Re-build the source code
+USER@sdk $ make -C build install
+
+5. Inspect the cva related files
+USER@sdk $ cd vtcs_root_cva

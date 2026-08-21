@@ -1,0 +1,23 @@
+!<thin>
+//                                              192       `
+cpufreq.o/
+freq_table.o/
+cpufreq_stats.o/
+cpufreq_performance.o/
+cpufreq_userspace.o/
+cpufreq_ondemand.o/
+cpufreq_governor.o/
+cpufreq_governor_attr_set.o/
+cpufreq-dt.o/
+cpufreq-dt-platdev.o/
+
+/0              0           0     0     644     238080    `
+/11             0           0     0     644     35032     `
+/25             0           0     0     644     33496     `
+/42             0           0     0     644     20976     `
+/65             0           0     0     644     29616     `
+/86             0           0     0     644     66488     `
+/106            0           0     0     644     66184     `
+/126            0           0     0     644     27400     `
+/155            0           0     0     644     61160     `
+/169            0           0     0     644     45760     `

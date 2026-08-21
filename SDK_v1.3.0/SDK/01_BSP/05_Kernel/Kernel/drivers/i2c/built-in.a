@@ -1,0 +1,24 @@
+!<thin>
+//                                              226       `
+i2c-boardinfo.o/
+i2c-core-base.o/
+i2c-core-smbus.o/
+i2c-core-slave.o/
+i2c-core-of.o/
+i2c-dev.o/
+i2c-mux.o/
+algos/i2c-algo-bit.o/
+busses/i2c-designware-common.o/
+busses/i2c-designware-master.o/
+busses/i2c-designware-platdrv.o/
+/0              0           0     0     644     34464     `
+/17             0           0     0     644     196448    `
+/34             0           0     0     644     72976     `
+/52             0           0     0     644     38720     `
+/70             0           0     0     644     48832     `
+/85             0           0     0     644     83984     `
+/96             0           0     0     644     57832     `
+/107            0           0     0     644     52904     `
+/129            0           0     0     644     63024     `
+/161            0           0     0     644     74104     `
+/193            0           0     0     644     72536     `

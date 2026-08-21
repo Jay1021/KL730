@@ -1,0 +1,10 @@
+include(ExternalProject)
+
+add_subdirectory(alac)
+add_subdirectory(fdk-aac)
+# add_subdirectory(sqlite3)
+if (GAMR_SUPPORT_ENABLE)
+	add_subdirectory(opencore-amr)
+endif()
+add_subdirectory(lvgl)
+# add_subdirectory(avb)
